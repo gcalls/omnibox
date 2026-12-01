@@ -32,6 +32,8 @@ import { handleWebViewMessage } from './gModules/gWebViewMessage';
 import AppStateModule from './gModules/gAppStateModule';
 import {BASE_URL} from '@env'
 import { normalizePhone } from './utils/phone';
+import CallChooser, { callWithSim } from './components/CallChooser';
+import { getItem, setItem } from './services/storage';
 import { checkForUpdate, formatVersion, getAppInfo } from './services/appUpdate';
 
 
@@ -59,6 +61,32 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
 
   const [phoneNumber, setPhoneNumber] = useState('')
+  // Click-to-call (link tel: / yêu cầu gọi từ app khác, web): hỏi Internet (callbox) hay SIM – components/CallChooser.tsx
+  const [callRequest, setCallRequest] = useState('')
+  const lastRequest = useRef({ number: '', at: 0 })
+  const onCallRequest = (raw: any) => {
+    const n = normalizePhone(raw)
+    if (!n) return
+    // cùng một yêu cầu có thể tới 2 đường (Linking + pendingCall / sự kiện iOS) → bỏ trùng trong 5 giây
+    const now = Date.now()
+    if (lastRequest.current.number === n && now - lastRequest.current.at < 5000) return
+    lastRequest.current = { number: n, at: now }
+    setItem('pendingCall', '')
+    setCallRequest(n)
+    markReady() // tắt màn khởi động ngay để hộp chọn hiện liền (callbox vẫn tải phía dưới)
+  }
+  const chooseInternet = () => {
+    const n = callRequest
+    setCallRequest('')
+    setPhoneNumber('')
+    setPhoneNumber(n) // → updatePhoneNumToCallbox: gửi số vào callbox, người dùng tự bấm gọi trên web app
+    setItem(gConst.PHONE_NUMBER, n)
+  }
+  const chooseSim = async () => {
+    const n = callRequest
+    setCallRequest('')
+    await callWithSim(n)
+  }
   const [contacts, setContacts] = useState([])
 
 
@@ -119,7 +147,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
     const sub = eventEmitter?.addListener('continueUserActivity', (event: any) => {
       if (event?.phoneNumber) {
-        setPhoneNumber(normalizePhone(event.phoneNumber));
+        onCallRequest(event.phoneNumber);
       }
     });
 
@@ -138,19 +166,19 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
       console.log('Initial url is: ' + url);
       if (url) {
-        // tel:… (Android ACTION_VIEW/DIAL từ PowerApp, trình duyệt) hoặc gcalls://… → chuẩn hoá dùng chung
-        setPhoneNumber(normalizePhone(url));
+        // tel:… (Android ACTION_VIEW/DIAL từ PowerApp, trình duyệt) hoặc gcalls://… → hỏi Internet / SIM
+        onCallRequest(url);
       }
     }).catch(err => console.error('An error occurred', err));
+
+    // iOS khởi động lạnh / yêu cầu tới lúc app còn ở màn khởi động–điều khoản: SceneDelegate lưu pendingCall
+    getItem('pendingCall').then(p => p && onCallRequest(p));
 
     const linkSub = Linking.addEventListener('url', (event) => {
       // console.log('Linking.addEventListener', event);
       if (event.url) {
         // get phone number from tel: link
-        const phoneNumber = normalizePhone(event.url);
-        setPhoneNumber('');
-        setPhoneNumber(phoneNumber);
-        saveDataToLocalStorage(gConst.PHONE_NUMBER, phoneNumber)
+        onCallRequest(event.url);
       }
     });
     
@@ -492,6 +520,9 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
             setWebKey(k => k + 1)
           }}
         />
+        {callRequest ? (
+          <CallChooser number={callRequest} onInternet={chooseInternet} onSim={chooseSim} onCancel={() => setCallRequest('')} />
+        ) : null}
         {loadError ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorTitle}>{vi ? 'Không kết nối được tổng đài' : 'Could not reach the call center'}</Text>

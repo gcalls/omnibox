@@ -6,6 +6,7 @@
 
 ### 1.0.5
 
+- Click-to-call (link `tel:` / yêu cầu gọi từ PowerApp, trình duyệt, Danh bạ): hộp chọn **Internet** (chuyển số vào callbox, người dùng tự bấm gọi) hoặc **SIM** (iOS `telephony:`; Android `TelecomManager.placeCall` qua `SimCallModule`, quyền `CALL_PHONE` xin kèm lớp phủ mũi tên, không có quyền thì mở trình quay số). Mở Omnibox bình thường không hiện hộp chọn. Yêu cầu mới đánh dấu bằng `pendingCall` (iOS `SceneDelegate`) để không lẫn với số đã lưu.
 - Chuẩn hoá số điện thoại dùng chung Android/iOS (`src/utils/phone.js`): bỏ `tel:`/`gcalls://`, giải mã `%20`, bỏ tham số `;ext=`, chỉ giữ chữ số và `+` đầu; đầu số di động trong danh sách cũ → `+84`. Áp dụng cho link `tel:` (Android `ACTION_VIEW`/`ACTION_DIAL` từ PowerApp, trình duyệt – trước đây callbox nhận nguyên `tel:0901%20…`), `gcalls://`, yêu cầu gọi iOS và số đã lưu khi khởi động lạnh.
 - iOS: `NSUserActivityTypes` (`INStartCallIntent`, `INStartAudioCallIntent`) để app gọi mặc định nhận được cuộc gọi (chuyển từ build 1.0.4 ad9a653).
 

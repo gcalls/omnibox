@@ -78,8 +78,12 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     return digits.isEmpty ? nil : plus + digits
   }
 
+  /// phoneNumber: số gần nhất (callbox điền sẵn); pendingCall: yêu cầu gọi MỚI chưa xử lý – JS (App.tsx) đọc khi
+  /// mở để hiện hộp chọn Internet/SIM (components/CallChooser.tsx) rồi xoá. Cần cho khởi động lạnh và lúc app
+  /// còn ở màn khởi động/điều khoản (chưa nghe được sự kiện Linking).
   private static func savePhoneNumber(_ phone: String) {
     UserDefaults.standard.set(phone, forKey: "phoneNumber")
+    UserDefaults.standard.set(phone, forKey: "pendingCall")
   }
 
   override func bundleURL() -> URL? {

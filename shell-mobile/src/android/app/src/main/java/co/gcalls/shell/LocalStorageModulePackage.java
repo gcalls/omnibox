@@ -16,6 +16,7 @@ public class LocalStorageModulePackage implements ReactPackage {
         List<NativeModule> modules = new ArrayList<>();
         modules.add(new LocalStorageModule(reactContext));
         modules.add(new AppUpdateModule(reactContext));
+        modules.add(new SimCallModule(reactContext));
         return modules;
     }
 
