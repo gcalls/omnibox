@@ -11,6 +11,18 @@ Quy ước:
 - Mỗi ngôn ngữ tối đa khoảng 450 ký tự (Google Play giới hạn 500, đã tính dòng phiên bản).
 - Merge vào `main` mà thiếu mục của phiên bản → CI dừng trước khi phát hành.
 
+## 1.0.5
+
+### vi
+
+- iPhone: khi Omnibox là ứng dụng gọi mặc định, bấm số điện thoại trong ứng dụng khác hoặc trên web sẽ mở Omnibox để gọi qua tổng đài, không còn tự gọi bằng SIM.
+- Số điện thoại từ liên kết (PowerApp, trình duyệt, danh bạ) được nhận đúng trên cả Android và iPhone, kể cả số có khoảng trắng, dấu chấm hay gạch nối.
+
+### en-US
+
+- iPhone: with Omnibox as the default calling app, tapping a phone number in other apps or on the web opens Omnibox to call through the call center instead of using the SIM.
+- Phone numbers from links (PowerApp, browser, contacts) are now read correctly on both Android and iPhone, including numbers with spaces, dots or dashes.
+
 ## 1.0.4
 
 ### vi

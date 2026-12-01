@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 1.0.5
+
+- Chuẩn hoá số điện thoại dùng chung Android/iOS (`src/utils/phone.js`): bỏ `tel:`/`gcalls://`, giải mã `%20`, bỏ tham số `;ext=`, chỉ giữ chữ số và `+` đầu; đầu số di động trong danh sách cũ → `+84`. Áp dụng cho link `tel:` (Android `ACTION_VIEW`/`ACTION_DIAL` từ PowerApp, trình duyệt – trước đây callbox nhận nguyên `tel:0901%20…`), `gcalls://`, yêu cầu gọi iOS và số đã lưu khi khởi động lạnh.
+- iOS: `NSUserActivityTypes` (`INStartCallIntent`, `INStartAudioCallIntent`) để app gọi mặc định nhận được cuộc gọi (chuyển từ build 1.0.4 ad9a653).
+
 ### 1.0.4
 
 - iOS (build mới, cùng phiên bản 1.0.4): Omnibox là app gọi mặc định nhưng bấm `tel:` (PowerApp, Safari, Danh bạ) vẫn gọi bằng SIM – thiếu `NSUserActivityTypes` (`INStartCallIntent`, `INStartAudioCallIntent`) trong `Info.plist` nên iOS không giao yêu cầu gọi cho app. Đã khai báo; `SceneDelegate` chuẩn hoá số (bỏ `tel:`, khoảng trắng, dấu chấm/gạch) trước khi chuyển vào callbox, bỏ đoạn đọc `startCallHandle` (không phải API của Apple).

@@ -31,6 +31,7 @@ import gScreenSetting from './utils/gScreenSetting';
 import { handleWebViewMessage } from './gModules/gWebViewMessage';
 import AppStateModule from './gModules/gAppStateModule';
 import {BASE_URL} from '@env'
+import { normalizePhone } from './utils/phone';
 import { checkForUpdate, formatVersion, getAppInfo } from './services/appUpdate';
 
 
@@ -59,7 +60,6 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
   const [phoneNumber, setPhoneNumber] = useState('')
   const [contacts, setContacts] = useState([])
-  const [vietNamesePhoneLst, setVietNamesePhoneLst] = useState(['032', '033', '034', '035', '036', '037', '038', '039', '070', '079', '077', '076', '078', '083', '084', '085', '081', '082', '059'])
 
 
   const webViewRef: any = useRef(null);
@@ -119,7 +119,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
     const sub = eventEmitter?.addListener('continueUserActivity', (event: any) => {
       if (event?.phoneNumber) {
-        setPhoneNumber(event.phoneNumber);
+        setPhoneNumber(normalizePhone(event.phoneNumber));
       }
     });
 
@@ -138,8 +138,8 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
       console.log('Initial url is: ' + url);
       if (url) {
-        let phoneNumber = url.replace(gConst.DEEPLINK_SCHEMA, '')
-        setPhoneNumber(phoneNumber);
+        // tel:… (Android ACTION_VIEW/DIAL từ PowerApp, trình duyệt) hoặc gcalls://… → chuẩn hoá dùng chung
+        setPhoneNumber(normalizePhone(url));
       }
     }).catch(err => console.error('An error occurred', err));
 
@@ -147,7 +147,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
       // console.log('Linking.addEventListener', event);
       if (event.url) {
         // get phone number from tel: link
-        let phoneNumber = event.url.replace(gConst.DEEPLINK_SCHEMA, '');
+        const phoneNumber = normalizePhone(event.url);
         setPhoneNumber('');
         setPhoneNumber(phoneNumber);
         saveDataToLocalStorage(gConst.PHONE_NUMBER, phoneNumber)
@@ -205,24 +205,10 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
   };
   // -----------------------------------------------------------------------------------
 
+  // Gửi số (đã chuẩn hoá bằng utils/phone.js khi nhận) vào callbox
   const updatePhoneNumToCallbox = () => {
-    let phoneNum = String(phoneNumber)
-
-    if (phoneNum) {
-      const firstThreeNumbers = phoneNum.substring(0, 3);
-      if (!firstThreeNumbers) return
-      if (vietNamesePhoneLst.includes(firstThreeNumbers)) {
-        // phoneNumber = "+2" + phoneNumber.substring(1);
-        setPhoneNumber('+84' + phoneNumber.substring(1));
-        saveDataToLocalStorage('phoneNumber', phoneNumber)
-      }
-
-
-      let data = { phoneNumber: phoneNumber }
-      webViewRef.current?.injectJavaScript(doSendDatatoWebView(data));
-    }
-
-    
+    if (!phoneNumber) return
+    webViewRef.current?.injectJavaScript(doSendDatatoWebView({ phoneNumber: phoneNumber }));
   };
 
   // -----------------------------------------------------------------------------------
@@ -240,7 +226,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
     }
 
     if (result) {
-      setPhoneNumber(result)
+      setPhoneNumber(normalizePhone(result))
     }
   }
 

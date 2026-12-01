@@ -297,6 +297,11 @@ jobs:
             done
           fi
 
+      # Phiên bản đã được Apple duyệt/phát hành thì không nhận build mới (kể cả TestFlight) → dừng sớm, không build 10 phút
+      - name: Phiên bản iOS ${{ env.APP_VERSION }} còn nhận build?
+        if: env.STORE_BRANCH == 'true' && steps.sign.outputs.signed == 'true' && steps.sign.outputs.has_app == 'true'
+        run: python3 -I scripts/ios_version_open.py --version "$APP_VERSION"
+
       - name: Nạp chứng chỉ Apple Distribution vào keychain
         if: steps.sign.outputs.signed == 'true'
         uses: apple-actions/import-codesign-certs@v3
