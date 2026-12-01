@@ -6,6 +6,7 @@
 
 ### 1.0.4
 
+- iOS (build mới, cùng phiên bản 1.0.4): Omnibox là app gọi mặc định nhưng bấm `tel:` (PowerApp, Safari, Danh bạ) vẫn gọi bằng SIM – thiếu `NSUserActivityTypes` (`INStartCallIntent`, `INStartAudioCallIntent`) trong `Info.plist` nên iOS không giao yêu cầu gọi cho app. Đã khai báo; `SceneDelegate` chuẩn hoá số (bỏ `tel:`, khoảng trắng, dấu chấm/gạch) trước khi chuyển vào callbox, bỏ đoạn đọc `startCallHandle` (không phải API của Apple).
 - UAT-01 (văng / màn đen khi mở lại từ đa nhiệm):
   - `gAppStateModule.js` gọi `webViewRef.current.injectJavaScript` khi WebView chưa có → lỗi JS không bắt làm app dừng; mọi lời gọi WebView giờ kiểm tra null.
   - `MainActivity`: `super.onCreate(null)` (không khôi phục trạng thái view sau khi Android đóng tiến trình); bỏ xin `BLUETOOTH_CONNECT` mỗi lần `onStart` (trùng requestCode với PermissionsAndroid → kết quả quyền trả nhầm, yêu cầu quyền treo).
