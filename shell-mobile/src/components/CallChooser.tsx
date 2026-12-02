@@ -22,7 +22,9 @@ const T = vi
   : { title: 'Call using', internet: 'Internet', internetSub: 'Through the Gcalls call center', sim: 'SIM', simSub: 'Regular mobile call', cancel: 'Cancel' };
 
 /** Gọi bằng SIM. Trả về false nếu không mở được. */
-export async function callWithSim(number: string): Promise<boolean> {
+export async function callWithSim(raw: string): Promise<boolean> {
+  // Số giữ nguyên như link (có thể có khoảng trắng, dấu chấm/gạch) – URL gọi SIM chỉ nhận chữ số và + * #
+  const number = raw.replace(/[^\d+*#]/g, '');
   try {
     if (Platform.OS === 'ios') {
       await Linking.openURL(`telephony:${number}`);

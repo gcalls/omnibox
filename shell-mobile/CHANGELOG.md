@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### 1.0.6
+
+- Số từ link `tel:` / `gcalls://` / yêu cầu gọi iOS chỉ bỏ tiền tố `tel:` (`gcalls://`), giữ nguyên số như trong link (`src/utils/phone.js`, `SceneDelegate`): không bỏ khoảng trắng/dấu, không đổi đầu số `0xx` → `+84`. 1.0.5 tự thêm `+84` nên callbox nhận số khác với link; trước 1.0.5 link `tel:` không bị thêm `+84` nhưng callbox nhận cả chữ `tel:`. Gọi bằng SIM (`CallChooser`) chỉ giữ chữ số và `+*#` khi tạo URL gọi.
+- iOS: 1.0.5 là app gọi mặc định nhưng bấm `tel:` trong Safari vẫn gọi bằng SIM, Omnibox không mở. iOS cần app xác nhận `INStartCallIntent` trước khi mở app, mà app chưa có handler:
+  - `Info.plist`: `INIntentsSupported` = `INStartCallIntent`; `UIApplicationSupportsMultipleScenes` = `true` (Apple chỉ gọi `application(_:handlerFor:)` khi app hỗ trợ nhiều scene).
+  - `AppDelegate`: `application(_:handlerFor:)` trả `StartCallIntentHandler` (`.continueInApp`) → iOS mở app với `NSUserActivity` → `SceneDelegate` hiện hộp chọn Internet/SIM như 1.0.5.
+  - `AppDelegate`: tạo `CXProvider` (`CallKitManager`, `supportedHandleTypes = .phoneNumber`) khi khởi động; trước đây chỉ tạo khi JS dùng `CallKitModule` – JS không dùng.
+- 1.0.6 vì Apple đã phát hành 1.0.5 (không nhận build mới). Android dùng cùng phiên bản.
+
 ### 1.0.5
 
 - Click-to-call (link `tel:` / yêu cầu gọi từ PowerApp, trình duyệt, Danh bạ): hộp chọn **Internet** (chuyển số vào callbox, người dùng tự bấm gọi) hoặc **SIM** (iOS `telephony:`; Android `TelecomManager.placeCall` qua `SimCallModule`, quyền `CALL_PHONE` xin kèm lớp phủ mũi tên, không có quyền thì mở trình quay số). Mở Omnibox bình thường không hiện hộp chọn. Yêu cầu mới đánh dấu bằng `pendingCall` (iOS `SceneDelegate`) để không lẫn với số đã lưu.
