@@ -11,6 +11,18 @@ Quy ước:
 - Mỗi ngôn ngữ tối đa khoảng 450 ký tự (Google Play giới hạn 500, đã tính dòng phiên bản).
 - Merge vào `main` mà thiếu mục của phiên bản → CI dừng trước khi phát hành.
 
+## 1.0.6
+
+### vi
+
+- Số điện thoại từ liên kết (PowerApp, trình duyệt, danh bạ) được điền vào tổng đài đúng như liên kết, không còn tự đổi sang +84.
+- iPhone: khi Omnibox là ứng dụng gọi mặc định, bấm số điện thoại trên web hoặc trong ứng dụng khác sẽ mở Omnibox thay vì tự gọi bằng SIM.
+
+### en-US
+
+- Phone numbers from links (PowerApp, browser, contacts) are now filled into the call center exactly as in the link, without being changed to +84.
+- iPhone: with Omnibox as the default calling app, tapping a phone number on the web or in other apps now opens Omnibox instead of calling with the SIM.
+
 ## 1.0.5
 
 ### vi

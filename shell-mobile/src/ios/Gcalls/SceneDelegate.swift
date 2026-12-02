@@ -71,11 +71,10 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     if let call = intent as? INStartCallIntent { raw = call.contacts?.first?.personHandle?.value }
     if raw == nil, let call = intent as? INStartAudioCallIntent { raw = call.contacts?.first?.personHandle?.value }
     guard var value = raw else { return nil }
-    // "tel:090 123.45-67", "(+84) 90…" → chỉ giữ chữ số và dấu + ở đầu
+    // Chỉ bỏ "tel:", giữ nguyên số như iOS giao (không bỏ khoảng trắng/dấu, không đổi +84) – như utils/phone.js
     if value.lowercased().hasPrefix("tel:") { value = String(value.dropFirst(4)) }
-    let plus = value.trimmingCharacters(in: .whitespaces).hasPrefix("+") ? "+" : ""
-    let digits = value.filter(\.isNumber)
-    return digits.isEmpty ? nil : plus + digits
+    value = value.trimmingCharacters(in: .whitespaces)
+    return value.isEmpty ? nil : value
   }
 
   /// phoneNumber: số gần nhất (callbox điền sẵn); pendingCall: yêu cầu gọi MỚI chưa xử lý – JS (App.tsx) đọc khi
