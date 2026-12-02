@@ -88,19 +88,27 @@ jobs:
           AFTER: ${{ github.sha }}
           PLATFORM: ${{ inputs.platform }}
         run: bash shell-mobile/scripts/ci-detect-changes.sh
-      # main chỉ phát hành đại trà commit đã chạy thành công trên test (merge fast-forward test → main)
-      - name: Cổng main – commit phải xanh trên nhánh test
+      # main chỉ phát hành đúng mã nguồn đã chạy thành công trên test. So CÂY FILE (tree), không so SHA: merge PR
+      # test → main (Merge commit / Squash / Rebase) luôn tạo commit mới nhưng tree giống hệt commit đã xanh trên test.
+      # Fast-forward test → main vẫn được (cùng SHA nên cùng tree). main có commit chưa qua test → tree khác → chặn.
+      - name: Cổng main – mã nguồn phải xanh trên nhánh test
         if: github.ref_name == 'main' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ok="$(gh run list -R "$GITHUB_REPOSITORY" --workflow shell-mobile.yml --branch test --commit "$GITHUB_SHA" \
-                 --status success --json databaseId --jq 'length')"
-          if [ "${ok:-0}" -lt 1 ]; then
-            echo "::error::Commit ${GITHUB_SHA::7} chưa chạy thành công trên nhánh test – merge dev → test, chờ xanh, rồi fast-forward test → main"
-            exit 1
-          fi
-          echo "Commit ${GITHUB_SHA::7} đã xanh trên test → cho phép phát hành"
+          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          green="$(gh run list -R "$GITHUB_REPOSITORY" --workflow shell-mobile.yml --branch test --status success \
+                     --limit 50 --json headSha --jq '.[].headSha' | sort -u)"
+          for sha in $green; do
+            t="$(git rev-parse --verify --quiet "$sha^{tree}" \
+                 || gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.tree.sha 2>/dev/null || true)"
+            if [ "$t" = "$tree" ]; then
+              echo "Commit ${GITHUB_SHA::7} có cùng mã nguồn (tree ${tree::7}) với ${sha::7} đã xanh trên test → cho phép phát hành"
+              exit 0
+            fi
+          done
+          echo "::error::Mã nguồn của ${GITHUB_SHA::7} (tree ${tree::7}) chưa chạy thành công trên nhánh test – đẩy lên test, chờ xanh, rồi merge PR test → main (main không được có commit chưa qua test)"
+          exit 1
 
   android:
     name: Android (APK + AAB)
