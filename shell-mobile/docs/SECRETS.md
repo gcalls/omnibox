@@ -21,7 +21,6 @@ Nơi lưu giá trị thật:
 | `env/internal.env`, `env/production.env` | `cp.sh` → `src/.env` (CI luôn dùng `production`) | `BASE_URL` | Thấp |
 | `android/omnibox-upload.keystore` + `android/keystore.properties` | `cp.sh` → `src/android/` | Upload key Android `co.gcalls.omnibox` | **Cao** |
 | `android/app.env` | CI | `APP_ID` (track do CI quyết định: test → internal, main → production) | Thấp |
-| `android/google-services.json`, `ios/GoogleService-Info.plist` | `cp.sh` → `src/android/app/`, `src/ios/Gcalls/` | Cấu hình Firebase `omnibox-515602` (API key giới hạn theo app) | Thấp |
 | `android/play-service-account.json` | CI, `chplay/` | `play-publisher@omnibox-515602` (Google Play Developer API) | **Cao** |
 | `ios/app.env` | CI, `appconnect/` | `APP_ID`, `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `APP_REVIEW_*` | Trung bình |
 | `ios/AuthKey.p8` | CI, `appconnect/` | App Store Connect API key (tạo bằng gad.appl6@gcalls.co) | **Cao** |

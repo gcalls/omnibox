@@ -8,10 +8,11 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-# React Native Firebase v27 (Firebase Apple SDK qua Swift Package Manager) bắt buộc framework ĐỘNG –
-# static hoặc bỏ use_frameworks! làm pod install lỗi. Analytics không dùng IDFA (không cần App Tracking Transparency).
-use_frameworks! :linkage => :dynamic
-$RNFirebaseAnalyticsWithoutAdIdSupport = true
+linkage = ENV['USE_FRAMEWORKS']
+if linkage != nil
+  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+  use_frameworks! :linkage => linkage.to_sym
+end
 
 target 'Gcalls' do
   config = use_native_modules!

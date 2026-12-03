@@ -82,16 +82,6 @@ if ! build_once 2>&1 | tee "$log"; then
 fi
 rm -f "$log"
 
-# Crashlytics: tải dSYM của bản archive lên Firebase (Firebase Apple SDK qua Swift Package Manager → công cụ
-# upload-symbols nằm trong SourcePackages của DerivedData). Lỗi chỉ cảnh báo, không làm hỏng build.
-gsp="$IOS/Gcalls/GoogleService-Info.plist"
-up="$(find "$DERIVED/SourcePackages/checkouts" -path '*Crashlytics/upload-symbols' -type f 2>/dev/null | head -n1)"
-if [ "$SIGNED" = 1 ] && [ -f "$gsp" ] && [ -n "$up" ] && [ -d "$ARCHIVE/dSYMs" ]; then
-  "$up" -gsp "$gsp" -p ios "$ARCHIVE/dSYMs" || echo "::warning::Không tải được dSYM lên Crashlytics"
-elif [ "$SIGNED" = 1 ]; then
-  echo "::warning::Bỏ qua tải dSYM Crashlytics (thiếu GoogleService-Info.plist / upload-symbols / dSYMs)"
-fi
-
 if [ "$SIGNED" = 1 ]; then
   ipa="$(find "$export_dir" -maxdepth 1 -name '*.ipa' | head -n1)"
   [ -n "$ipa" ] || { echo "exportArchive không tạo ra .ipa" >&2; exit 1; }

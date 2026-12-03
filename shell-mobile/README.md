@@ -103,8 +103,6 @@ Workflow [`.github/workflows/shell-mobile.yml`](../.github/workflows/shell-mobil
 - iOS 18.2+: Omnibox có thể làm app gọi mặc định (Settings → Apps → Default Apps → Calling) nhờ entitlement `com.apple.developer.calling-app`. App ID phải bật capability **Default Calling App** trên developer.apple.com rồi chạy lại `asc-signing.sh`; profile chưa có thì `scripts/ios-build.sh` tự bỏ entitlement và cảnh báo.
 - Secret: `ONECONFIG_GPG_PASSPHRASE` (xem [docs/SECRETS.md](docs/SECRETS.md)). Mọi nhánh dùng `1config/cp.sh production` ([`scripts/ci-1config.sh`](scripts/ci-1config.sh)).
 
-**Firebase** (dự án `omnibox-515602`, React Native Firebase): Analytics, Crashlytics, Performance Monitoring, Remote Config ([`src/services/firebase.ts`](src/services/firebase.ts)). Thu thập dữ liệu tắt mặc định ([`src/firebase.json`](src/firebase.json)), chỉ bật sau khi người dùng đồng ý Điều khoản; không gửi số điện thoại / nội dung cuộc gọi; không dùng IDFA / Advertising ID. Đổi chính sách thu thập → cập nhật `f-callbox/terms`, tăng `TERMS_VERSION` (`components/TermsScreen.tsx`), Data safety (`1config/store/android/data_safety.csv`) và App Privacy (`1config/store/CONSOLE_SETUP.md` B1).
-
 Quản lý từ terminal: `1config/chplay/` (Google Play Developer API), `1config/appconnect/` (App Store Connect API).
 
 ## Bảo mật
