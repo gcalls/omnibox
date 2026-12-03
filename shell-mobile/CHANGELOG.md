@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 1.1.0
+
+- Firebase (React Native Firebase 27.2.0, dự án `omnibox-515602`): **Analytics**, **Crashlytics**, **Performance Monitoring**, **Remote Config** cho cả iOS và Android.
+  - Quyền riêng tư: `src/firebase.json` tắt mọi thu thập mặc định; `services/firebase.ts` chỉ bật sau khi người dùng đồng ý Điều khoản (`components/Boot.tsx`). `TERMS_VERSION` → `2026-12-03` để mọi người đồng ý lại chính sách mới (`f-callbox/terms/docs/privacy-policy.html` bổ sung Firebase). Không dùng IDFA / Advertising ID (`$RNFirebaseAnalyticsWithoutAdIdSupport`, `google_analytics_adid_collection_enabled = false`). Không gửi số điện thoại hay nội dung cuộc gọi.
+  - Sự kiện: `terms_accepted`, `call_request`, `call_choice` (`method` = internet / sim / cancel), `callbox_load_error`; màn hình `permissions` / `terms` / `main`; trace `callbox_first_load`; lỗi không văng app (WebView không tải được, tiến trình WebView bị dừng) → Crashlytics non-fatal.
+  - Remote Config `call_chooser_enabled` (mặc định `true`): tắt thì link `tel:` chuyển thẳng số vào callbox.
+  - Native: Android Gradle `google-services` 4.5.0, `firebase-crashlytics-gradle` 3.0.8, `perf-plugin` 2.0.2; iOS `use_frameworks! :linkage => :dynamic` (RNFB 27 dùng Firebase Apple SDK qua Swift Package Manager), `FirebaseApp.configure()` trong `AppDelegate`, `GoogleService-Info.plist` trong Copy Bundle Resources; `scripts/ios-build.sh` tải dSYM lên Crashlytics.
+  - `1config`: `android/google-services.json`, `ios/GoogleService-Info.plist` (`cp.sh` copy vào `src/`, `.gitignore` chặn); Data safety (Google Play) thêm Tương tác ứng dụng, Nhật ký sự cố, Chẩn đoán, ID thiết bị; `CONSOLE_SETUP.md` B1 (App Privacy) bổ sung loại dữ liệu tương ứng.
+- 1.1.0: thay đổi cả hai hệ điều hành → tăng y (mọi bản ≥ 1.0.7 bắt buộc cập nhật).
+
 ### 1.0.7
 
 - iOS: 1.0.6 mở được Omnibox từ link `tel:` (app gọi mặc định) nhưng không hiện hộp chọn Internet/SIM và callbox không nhận số. `SceneDelegate` gửi `gcalls://<số>` bằng `RCTLinkingManager.application(_:open:options:)`, mà app có `UISceneConfigurations` nên React Native 0.88 coi là scene app và hàm này trả `NO`, không phát sự kiện `url` cho JS:

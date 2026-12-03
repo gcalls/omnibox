@@ -11,6 +11,18 @@ Quy ước:
 - Mỗi ngôn ngữ tối đa khoảng 450 ký tự (Google Play giới hạn 500, đã tính dòng phiên bản).
 - Merge vào `main` mà thiếu mục của phiên bản → CI dừng trước khi phát hành.
 
+## 1.1.0
+
+### vi
+
+- Cập nhật Chính sách quyền riêng tư: Omnibox dùng Google Firebase để đo mức độ sử dụng, ghi nhận lỗi và hiệu năng nhằm cải thiện ứng dụng (không thu thập số điện thoại hay nội dung cuộc gọi). Vui lòng đọc và đồng ý lại Điều khoản dịch vụ.
+- Ổn định và cải thiện hiệu năng.
+
+### en-US
+
+- Updated Privacy Policy: Omnibox uses Google Firebase to measure usage and record crashes and performance so we can improve the app (no phone numbers or call content are collected). Please review and accept the Terms of Service again.
+- Stability and performance improvements.
+
 ## 1.0.7
 
 ### vi

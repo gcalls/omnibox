@@ -15,6 +15,7 @@
 		6BB206F38F145FF04AE89F45 /* RCTCalendarModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 2F8CB4E6496786EB0FB853AC /* RCTCalendarModule.m */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
+		F1EBA5E00000000000000A02 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F1EBA5E00000000000000A01 /* GoogleService-Info.plist */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		90D7A40B2C24238735B59115 /* LocalStorageIosModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 09AE94F6B56802619AE144D2 /* LocalStorageIosModule.m */; };
 		A68B23C29EE140CBA839D69D /* AudioManagerIosModule.m in Sources */ = {isa = PBXBuildFile; fileRef = EF11C7B5E3ED687D5AA4BA96 /* AudioManagerIosModule.m */; };
@@ -41,6 +42,7 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-Gcalls.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Gcalls.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Gcalls/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = Gcalls/SceneDelegate.swift; sourceTree = "<group>"; };
+		F1EBA5E00000000000000A01 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "Gcalls/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = Gcalls/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		88256089E6B3E59A34A6E482 /* LocalStorageIosModule.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = LocalStorageIosModule.h; sourceTree = "<group>"; };
 		91844C39BA54BDEC69FF0B34 /* UserActivityModule.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = UserActivityModule.h; sourceTree = "<group>"; };
@@ -94,6 +96,7 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				F1EBA5E00000000000000A01 /* GoogleService-Info.plist */,
 				0A9A1E1CACE990D344BBD45D /* Native */,
 				20EE0C1CF94D95045BEE83B5 /* Gcalls-Bridging-Header.h */,
 				97408C198873B50B541843A3 /* Gcalls.entitlements */,
@@ -210,6 +213,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
+				F1EBA5E00000000000000A02 /* GoogleService-Info.plist in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

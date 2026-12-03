@@ -14,6 +14,7 @@ import PermissionOverlay from './PermissionOverlay';
 import { missing, requestAll, PermissionItem } from '../services/permissions';
 import { getItem, setItem } from '../services/storage';
 import { formatVersion, getAppInfo } from '../services/appUpdate';
+import { enableCollection, screen, track } from '../services/firebase';
 
 const PERMS_KEY = 'permissionsOnboarded';
 const MIN_SPLASH_MS = 700; // tránh nháy khi mọi thứ có sẵn
@@ -137,6 +138,8 @@ export default function Boot() {
       const [info, onboarded, terms] = await Promise.all([getAppInfo(), getItem(PERMS_KEY), getItem(TERMS_KEY)]);
       setVersion(formatVersion(info));
       termsAccepted.current = terms === TERMS_VERSION;
+      // Đã đồng ý Điều khoản (lần mở trước) → bật Firebase Analytics / Crashlytics / Performance
+      if (termsAccepted.current) enableCollection();
       const need = onboarded ? [] : await missing();
       await new Promise<void>(r => setTimeout(() => r(), Math.max(0, MIN_SPLASH_MS - (Date.now() - started))));
       if (need.length) {
@@ -150,6 +153,11 @@ export default function Boot() {
     })();
     return () => clearTimeout(readyTimer.current);
   }, [goTerms, ready]);
+
+  // Màn hình (Analytics; chỉ ghi khi đã bật thu thập)
+  useEffect(() => {
+    if (stage !== 'splash') screen(stage);
+  }, [stage]);
 
   return (
     <SafeAreaProvider>
@@ -169,6 +177,8 @@ export default function Boot() {
             onAccepted={async () => {
               await setItem(TERMS_KEY, TERMS_VERSION);
               termsAccepted.current = true;
+              await enableCollection(); // đồng ý Điều khoản = đồng ý thu thập dữ liệu sử dụng (services/firebase.ts)
+              track('terms_accepted');
               showSplashUntilReady(T.loadingMain);
               setStage('main');
             }}

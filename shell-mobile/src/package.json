@@ -1,6 +1,6 @@
 {
   "name": "Gcalls",
-  "version": "1.0.7",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -11,6 +11,11 @@
   },
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
+    "@react-native-firebase/analytics": "27.2.0",
+    "@react-native-firebase/app": "27.2.0",
+    "@react-native-firebase/crashlytics": "27.2.0",
+    "@react-native-firebase/perf": "27.2.0",
+    "@react-native-firebase/remote-config": "27.2.0",
     "@sayem314/react-native-keep-awake": "^2.0.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
