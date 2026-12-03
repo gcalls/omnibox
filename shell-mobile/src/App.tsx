@@ -35,13 +35,18 @@ import { normalizePhone } from './utils/phone';
 import CallChooser, { callWithSim } from './components/CallChooser';
 import { getItem, setItem } from './services/storage';
 import { checkForUpdate, formatVersion, getAppInfo } from './services/appUpdate';
+import { flag, reportError, startTrace, track } from './services/firebase';
 
 
 // onReady: trang callbox tải xong lần đầu (hoặc lỗi) → Boot tắt màn khởi động
 function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
   const readySent = useRef(false)
+  // Performance: thời gian từ lúc dựng màn hình tới khi callbox tải xong lần đầu
+  const stopFirstLoad = useRef<(() => void) | null>(null)
+  if (stopFirstLoad.current === null) stopFirstLoad.current = startTrace('callbox_first_load')
   const markReady = () => {
     if (!readySent.current) {
+      stopFirstLoad.current?.()
       readySent.current = true
       onReady?.()
     }
@@ -72,10 +77,21 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
     if (lastRequest.current.number === n && now - lastRequest.current.at < 5000) return
     lastRequest.current = { number: n, at: now }
     setItem('pendingCall', '')
-    setCallRequest(n)
+    // Không gửi số điện thoại lên Firebase – chỉ loại sự kiện
+    track('call_request')
     markReady() // tắt màn khởi động ngay để hộp chọn hiện liền (callbox vẫn tải phía dưới)
+    if (!flag('call_chooser_enabled')) {
+      // Remote Config tắt hộp chọn → chuyển thẳng số vào callbox (gọi qua Internet)
+      setPhoneNumber('')
+      setPhoneNumber(n)
+      setItem(gConst.PHONE_NUMBER, n)
+      track('call_choice', { method: 'internet', chooser: 'off' })
+      return
+    }
+    setCallRequest(n)
   }
   const chooseInternet = () => {
+    track('call_choice', { method: 'internet' })
     const n = callRequest
     setCallRequest('')
     setPhoneNumber('')
@@ -83,6 +99,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
     setItem(gConst.PHONE_NUMBER, n)
   }
   const chooseSim = async () => {
+    track('call_choice', { method: 'sim' })
     const n = callRequest
     setCallRequest('')
     await callWithSim(n)
@@ -495,13 +512,18 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
           onLoadStart={() => (readySent.current ? doShowSpinner() : null)}
           onLoad={() => (doHideSpinner())}
           onLoadEnd={() => markReady()}
-          onError={() => {
+          onError={(e: any) => {
+            reportError(new Error(`WebView: ${e?.nativeEvent?.description || 'load error'}`), 'callbox_load_error')
+            track('callbox_load_error')
             setVisible(false)
             setLoadError(true)
             markReady()
           }}
           // iOS: tiến trình nội dung WKWebView bị dừng (nền lâu / thiếu RAM) → tải lại thay vì để màn trống
-          onContentProcessDidTerminate={() => webViewRef.current?.reload()}
+          onContentProcessDidTerminate={() => {
+            reportError(new Error('WKWebView content process terminated'), 'webview_content_terminated')
+            webViewRef.current?.reload()
+          }}
           // iOS: micro đã cấp ở màn cấp quyền → WKWebView không hỏi lại theo từng trang
           mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
           onNavigationStateChange={onNavigationStateChange}
@@ -523,12 +545,21 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
           // Không xử lý thì WebView chết để lại màn đen; trên một số máy hệ thống còn dừng luôn app.
           onRenderProcessGone={syntheticEvent => {
             console.warn('WebView render process gone, didCrash=', syntheticEvent.nativeEvent.didCrash);
+            reportError(new Error(`WebView render process gone, didCrash=${syntheticEvent.nativeEvent.didCrash}`), 'webview_render_gone');
             setVisible(false)
             setWebKey(k => k + 1)
           }}
         />
         {callRequest ? (
-          <CallChooser number={callRequest} onInternet={chooseInternet} onSim={chooseSim} onCancel={() => setCallRequest('')} />
+          <CallChooser
+            number={callRequest}
+            onInternet={chooseInternet}
+            onSim={chooseSim}
+            onCancel={() => {
+              track('call_choice', { method: 'cancel' })
+              setCallRequest('')
+            }}
+          />
         ) : null}
         {loadError ? (
           <View style={styles.errorBox}>

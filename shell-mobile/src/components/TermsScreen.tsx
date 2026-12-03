@@ -8,7 +8,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 // Đổi giá trị khi điều khoản thay đổi lớn và cần người dùng đồng ý lại
 export const TERMS_KEY = 'termsAcceptedVersion';
-export const TERMS_VERSION = '2026-11-25';
+export const TERMS_VERSION = '2026-12-03'; // 1.1.0: chính sách bổ sung Firebase (Analytics, Crashlytics, Performance) → mọi người đồng ý lại
 const TERMS_HOST = 'https://terms.gcalls.co';
 
 const vi = (() => {

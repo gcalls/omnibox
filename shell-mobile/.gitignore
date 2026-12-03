@@ -23,6 +23,8 @@
 /src/android/app/*.keystore
 !/src/android/app/debug.keystore
 /src/android/keystore.properties
+/src/android/app/google-services.json
+/src/ios/Gcalls/GoogleService-Info.plist
 
 # -------------------------------------------------------------------------------------
 # Tài liệu nội bộ (không public)
