@@ -13,6 +13,7 @@
 - Yêu cầu cập nhật (`services/appUpdate.js`): mọi phiên bản mới hơn (đổi major, minor hoặc patch) đều bắt buộc cập nhật.
 - Phiên bản `x.y.z`: x = thay đổi lớn cả hai hệ điều hành, y = thay đổi nhỏ cả hai hệ điều hành, z = thay đổi nhỏ của một hệ điều hành.
 - CI/CD: build một lần trên `dev` (cấu hình production, artifact GitHub Actions) → merge `test`: tải artifact, upload Google Play internal / TestFlight nội bộ rồi xoá artifact → merge `main`: nộp duyệt chính bản đó (Google Play production; App Store Review `AFTER_APPROVAL`), tự phát hành khi duyệt xong. `test` chỉ nhận PR từ `dev`, `main` chỉ nhận PR từ `test` (`branch-flow.yml`). Bỏ gist (`publish-to-gist.sh`, secret `GIST_TOKEN`), iOS Ad Hoc, Google Play alpha/beta + Internal App Sharing, TestFlight nhóm ngoài + Beta App Review, bảng link trong Summary; tên file `omnibox-{version}` (không kèm tên nhánh).
+- Dọn app cũ `co.gcalls.shell` (đã gỡ trên cả App Store và Google Play): bundle `1config.tar.gpg` mã hoá lại, bỏ `archive/co.gcalls.shell/` (`google-services.json`, service account `firebase-app-distribution@` / `play-publisher@mobile-dev-13d1a`, upload keystore cũ, `fastlane.env`) và `prompt.md` (thiết lập Google Cloud `mobile-dev-13d1a`); `chplay/` mặc định `co.gcalls.omnibox`; `android/app.env` bỏ `PLAY_TRACK_*`, `PLAY_UPLOAD`. Repo: xoá `note.md`, `.gitlab-ci.yml` (pipeline GitLab cũ dùng fastlane + Firebase App Distribution), `res/xml/account_type.xml` (không dùng, account type `co.gcalls.shell`).
 
 ### 1.0.6
 

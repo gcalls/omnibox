@@ -1,6 +1,6 @@
-# Gcalls Shell Mobile
+# Omnibox (shell-mobile)
 
-Ứng dụng di động Gcalls (`co.gcalls.shell`) cho Android và iOS, viết bằng React Native. Ứng dụng là lớp vỏ native bọc một WebView chạy softphone web (f-callbox). Lớp vỏ lo phần native: deep link `tel:`/`gcalls:`, danh bạ, âm thanh, CallKit, thông báo.
+Ứng dụng di động Omnibox (`co.gcalls.omnibox`) của Gcalls cho Android và iOS, viết bằng React Native. Ứng dụng là lớp vỏ native bọc một WebView chạy softphone web (f-callbox). Lớp vỏ lo phần native: deep link `tel:`/`gcalls:`, danh bạ, âm thanh, CallKit, thông báo.
 
 ## Cấu trúc
 
@@ -8,7 +8,7 @@
 .
 ├── 1config.tar.gpg      # cấu hình + chứng chỉ build đã mã hoá (gpg AES256); bản rõ 1config/ không bao giờ commit
 ├── docs/                # tài liệu dự án (SECRETS.md: danh mục secret, không chứa giá trị)
-├── scripts/           # ci-detect-changes.sh, ios-build.sh
+├── scripts/             # script CI và store (ci-*.sh, ios-build.sh, ios_*.py, play-*.sh, store-sync-*)
 └── src/                 # mã nguồn React Native
     ├── App.tsx
     ├── android/         # project Android (Gradle)
