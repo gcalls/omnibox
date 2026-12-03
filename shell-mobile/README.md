@@ -50,46 +50,58 @@ Xoá các file cấu hình đã copy vào `src/`: `bash 1config/cp.sh --clean`.
 
 ## CI/CD (GitHub Actions)
 
-Workflow [`.github/workflows/shell-mobile.yml`](../.github/workflows/shell-mobile.yml) ở gốc repo omnibox, **không dùng fastlane**. Workflow chạy khi push/merge vào `main` hoặc `test` và có thay đổi trong `shell-mobile/`:
+Workflow [`.github/workflows/shell-mobile.yml`](../.github/workflows/shell-mobile.yml) ở gốc repo omnibox, **không dùng fastlane**. Nguyên tắc: **build một lần trên `dev`**, các khâu sau dùng lại đúng bản build đó.
 
-| Thay đổi | Build |
+```
+ dev  ──push──►  🔨 build Android (APK + AAB) / iOS (IPA ký App Store), cấu hình 1config production
+                 → artifact của lần chạy (giữ 90 ngày)
+  │ PR dev → test
+ test ─merge─►   ⬇️ tải artifact (không build) → Android: Google Play internal · iOS: TestFlight nội bộ
+                 → 🗑️ xoá artifact
+  │ PR test → main
+ main ─merge─►   📤 không build, không upload → nộp duyệt chính bản đó:
+                 Android: production (Google duyệt xong tự phát hành)
+                 iOS: App Store Review, AFTER_APPROVAL (Apple duyệt xong tự phát hành)
+```
+
+**Luồng nhánh** ([`.github/workflows/branch-flow.yml`](../.github/workflows/branch-flow.yml)):
+
+- Không commit trực tiếp vào `test` và `main`. Mọi thay đổi vào `dev`.
+- `test` chỉ nhận PR từ `dev`; `main` chỉ nhận PR từ `test` (check **Nhánh nguồn hợp lệ**).
+- PR `dev` → `test` cần check **Bản build dev sẵn sàng**: mỗi nền tảng có thay đổi phải có bản build thành công trên `dev` khớp mã nguồn ([`scripts/ci-find-build.sh`](scripts/ci-find-build.sh) so nội dung file, nên Merge commit / Squash / Rebase đều được). Artifact đã hết hạn → chạy lại workflow trên `dev` (Actions → shell-mobile → Run workflow).
+- Ruleset cho `test` và `main` (Settings → Rules → Rulesets): bắt buộc PR, bắt buộc các check trên, chặn push trực tiếp / force push / xoá nhánh.
+
+**Nền tảng được xử lý** (so commit trước và sau mỗi lần push, [`scripts/ci-detect-changes.sh`](scripts/ci-detect-changes.sh)):
+
+| Thay đổi | Nền tảng |
 | --- | --- |
-| `src/android/**` | Android (`.apk`, Gradle) |
-| `src/ios/**` | iOS (`.ipa` không ký, `xcodebuild`) |
-| phần còn lại của `src/**` (code dùng chung), `1config.tar.gpg` | cả hai |
-| docs, README… | không build |
+| `src/android/**` | Android |
+| `src/ios/**`, `scripts/ios-build.sh` | iOS |
+| phần còn lại của `src/**` (code dùng chung, kể cả `package.json`), `1config.tar.gpg` | cả hai |
+| docs, README… | không |
 
-- Cấu hình: `main` → `bash 1config/cp.sh production`, `test` → `bash 1config/cp.sh internal`.
-- Tên file: `{branch}-{version}.{apk|ipa}`, ví dụ `main-1.0.1.apk`, `test-1.0.1.ipa`.
-- File được đăng lên gist chung "omnibox builds"; link tải nằm trong Summary của lần chạy workflow.
-- Có thể chạy tay: Actions → shell-mobile → Run workflow.
-- Secret cần có: `ONECONFIG_GPG_PASSPHRASE`, `GIST_TOKEN` (xem [docs/SECRETS.md](docs/SECRETS.md)).
+**Phiên bản** = `"version"` trong `src/package.json`, dạng `x.y.z`:
 
-Phát hành lên store bằng GitHub Marketplace actions và script API (không fastlane, không Firebase). Phiên bản lấy từ `"version"` trong `src/package.json` (tăng khi ra bản mới), số build là số lần chạy CI.
+| Số | Tăng khi |
+| --- | --- |
+| x | Thay đổi lớn liên quan cả hai hệ điều hành |
+| y | Thay đổi nhỏ liên quan cả hai hệ điều hành |
+| z | Thay đổi nhỏ của một hệ điều hành |
 
-| Nhánh | Android | iOS |
-| --- | --- | --- |
-| `dev` | Chỉ build, đăng APK lên gist (không lên store) | Đăng IPA lên gist, kèm bản **Ad Hoc** và link cài `itms-services://…` cho iPhone đã đăng ký UDID |
-| `test` | **Tester nội bộ, không review:** Google Play internal testing (`PLAY_TRACK_TEST`) + Internal App Sharing (link cài ngay trong Summary) | **Tester nội bộ, không review:** TestFlight nhóm "Omnibox Internal" (người dùng App Store Connect) + bảng link trong Summary |
-| `main` | **Tester bên ngoài, tự gửi Google duyệt:** closed testing (alpha) + open testing (beta) (`PLAY_TRACK_MAIN`) | **Tester bên ngoài, tự gửi Beta App Review:** TestFlight nhóm "Omnibox External" + link công khai; chuẩn bị sẵn phiên bản App Store (metadata, What's New, gắn build) nhưng **không nộp** |
-| Phát hành công khai | Chủ dự án làm trên **Play Console** (promote bản từ testing lên production) | Chủ dự án bấm **Add for Review** / **Release** trên **App Store Connect** |
+- Số build iOS = số lần chạy (`run_number`) của lần build trên `dev`. versionCode Android = `x×10000000 + y×100000 + z×1000 + (run_number % 1000)`, nên y và z phải < 100.
+- Apple không nhận build mới cho phiên bản đã duyệt/phát hành: sửa tiếp phải tăng phiên bản (job build iOS dừng sớm nếu phiên bản đã đóng).
+- Yêu cầu cập nhật (`src/services/appUpdate.js`): store có phiên bản mới hơn (đổi x, y **hoặc** z) → **bắt buộc** cập nhật (Android: In-App Updates toàn màn hình; iOS: hộp thoại chỉ có nút Cập nhật). (Bản ≤ 1.0.6 đã cài chỉ bắt buộc khi x hoặc y đổi.)
+- Tên file: `omnibox-{version}.{apk|aab|ipa}`. Không đăng file ra ngoài, không hiện link trong Summary.
+- Ghi chú phát hành: thêm mục `## <version>` (có `### vi`, `### en-US`) vào [RELEASE_NOTES.md](RELEASE_NOTES.md) mỗi khi tăng version. CI đưa lên Google Play "Có gì mới", App Store "What's New" và TestFlight "What to Test". Merge vào `main` mà thiếu mục này thì CI dừng.
+- App luôn hiện `v<version> (<build>)` ở góc dưới trái và gửi `appVersion`/`appBuild` vào WebView.
 
-Job **Chuẩn bị App Store (không nộp)** chạy ở mỗi lần push `main`: đồng bộ metadata và What's New, gắn build hợp lệ mới nhất của phiên bản trong `package.json` vào phiên bản App Store đang soạn. Khi có phiên bản khác đang chờ duyệt, job bỏ qua kèm cảnh báo. CI không bao giờ tự nộp App Store hay đẩy Google Play production.
+**Store:**
 
-Luồng chuẩn: `dev` → merge (fast-forward) vào `test` → chờ CI xanh → tạo PR `test` → `main` và merge (Merge commit, Squash hay Rebase đều được), hoặc fast-forward `test` → `main`. Job đầu tiên trên `main` (**cổng main**) so **cây file** (tree) của commit với các commit đã chạy thành công trên `test`, nên commit merge của PR vẫn qua; nó dừng nếu `main` có mã nguồn chưa chạy thành công trên `test` (ví dụ sửa thẳng trên `main`, hoặc `main` có commit mà `test` chưa có). Summary của mỗi lần chạy `test` có bảng **link cho tester** cả Android (Internal testing – cần `PLAY_INTERNAL_TEST_URL` trong `1config/android/app.env`, Internal App Sharing, Closed/Open testing) và iOS (TestFlight nội bộ, link công khai của nhóm ngoài).
-
-Chỉ nền tảng có code thay đổi mới được build và phát hành: `src/android/**` → Android, `src/ios/**` → iOS, phần còn lại của `src/` (code dùng chung, kể cả `package.json`) hoặc `1config.tar.gpg` → cả hai.
-
-- Ghi chú phát hành: thêm mục `## <version>` (có `### vi`, `### en-US`) vào [RELEASE_NOTES.md](RELEASE_NOTES.md) mỗi khi tăng version. CI đưa lên Google Play "Có gì mới", App Store "What's New" và TestFlight "What to Test", dòng đầu là "Phiên bản x.y.z". Merge vào `main` mà thiếu mục này thì CI dừng.
-- versionCode Android = `major×10000000 + minor×100000 + patch×1000 + (số lần chạy CI % 1000)`, nên MINOR và PATCH phải < 100.
-- App luôn hiện `v<version> (<build>)` ở góc dưới trái (đè lên callbox, không chặn thao tác), hiện `Omnibox <version> (<build>)` dưới vòng xoay tải trang, và gửi `appVersion`/`appBuild` vào WebView.
-- Ad Hoc (`dev`, `test`): thêm iPhone bằng `bash 1config/appconnect/asc-device.sh add "<tên>" <UDID>`; lần build sau CI tự tạo lại profile "Omnibox Ad Hoc" (`scripts/ios_adhoc_profile.py`) và đăng `<nhánh>-<version>-adhoc.ipa` + manifest lên gist. Mở link `itms-services://…` (trong README của gist / Summary) bằng Safari để cài.
-- Lịch sử phiên bản trên App Store: mỗi phiên bản phát hành qua `main` mang "What's New" từ `RELEASE_NOTES.md` (bản đầu tiên 1.0 không có – Apple không cho phép).
-- Yêu cầu cập nhật (`src/services/appUpdate.js`): store có bản mới đổi major/minor → bắt buộc (Android: Google Play In-App Updates toàn màn hình; iOS: hộp thoại chỉ có nút Cập nhật, mở App Store); chỉ đổi patch → nhắc, cho bỏ qua. Android chỉ hoạt động với bản cài từ Google Play.
-
-- Android dùng `r0adkll/upload-google-play` với `1config/android/play-service-account.json` (bật bằng `PLAY_UPLOAD=true`; thiếu file thì chỉ build + đăng gist).
-- iOS dùng `apple-actions/import-codesign-certs`, `apple-actions/upload-testflight-build` khi `1config/ios/` có bộ ký do `1config/appconnect/asc-signing.sh` tạo.
-- iOS 18.2+: Omnibox có thể làm app gọi mặc định (Settings → Apps → Default Apps → Calling) nhờ entitlement `com.apple.developer.calling-app`. App ID phải bật capability **Default Calling App** trên developer.apple.com (API không hỗ trợ) rồi chạy lại `asc-signing.sh`; profile chưa có thì `scripts/ios-build.sh` tự bỏ entitlement và cảnh báo.
+- Android: `r0adkll/upload-google-play` (khâu test, track internal) và [`scripts/play-promote.sh`](scripts/play-promote.sh) (khâu main, đưa versionCode sang production), dùng `1config/android/play-service-account.json`. App chưa phát hành lần nào thì release chỉ được là nháp – bấm phát hành bản đầu tiên trên Play Console. Muốn tự phát hành ngay khi Google duyệt: tắt **Xuất bản có quản lý** (Managed publishing) trên Play Console.
+- iOS: `apple-actions/import-codesign-certs` (khâu dev), `apple-actions/upload-testflight-build` + [`scripts/ios_testflight.py`](scripts/ios_testflight.py) (khâu test, tester nội bộ không review), [`scripts/ios_submit.py`](scripts/ios_submit.py) (khâu main, nộp App Store Review với `releaseType` = `AFTER_APPROVAL`). Bộ ký trong `1config/ios/` do `1config/appconnect/asc-signing.sh` tạo là bắt buộc.
+- `shell-mobile/store.sha256` đổi → merge vào `main` đồng bộ trang store (`scripts/store-sync-android.sh`, `scripts/store_sync_ios.py`).
+- iOS 18.2+: Omnibox có thể làm app gọi mặc định (Settings → Apps → Default Apps → Calling) nhờ entitlement `com.apple.developer.calling-app`. App ID phải bật capability **Default Calling App** trên developer.apple.com rồi chạy lại `asc-signing.sh`; profile chưa có thì `scripts/ios-build.sh` tự bỏ entitlement và cảnh báo.
+- Secret: `ONECONFIG_GPG_PASSPHRASE` (xem [docs/SECRETS.md](docs/SECRETS.md)). Mọi nhánh dùng `1config/cp.sh production` ([`scripts/ci-1config.sh`](scripts/ci-1config.sh)).
 
 Quản lý từ terminal: `1config/chplay/` (Google Play Developer API), `1config/appconnect/` (App Store Connect API).
 

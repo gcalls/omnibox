@@ -6,22 +6,21 @@ Nơi lưu giá trị thật:
 
 1. **Password manager của công ty**, vault "Gcalls Mobile". Đây là nguồn gốc duy nhất, lưu cả bản sao các file bên dưới và passphrase.
 2. **Bundle `1config.tar.gpg`** (gpg AES256, commit trong repo). Giải mã ra thư mục `1config/`, rồi `1config/cp.sh` copy từng file vào `src/`. Xem `1config/README.md`.
-3. **GitHub Actions** (repository secrets của omnibox): `ONECONFIG_GPG_PASSPHRASE` và `GIST_TOKEN`.
+3. **GitHub Actions** (repository secrets của omnibox): `ONECONFIG_GPG_PASSPHRASE` (có thể xoá secret `GIST_TOKEN` cũ – CI không còn dùng gist).
 
 ## Secret trên GitHub Actions
 
 | Tên | Mục đích | Phạm vi | Rotate gần nhất |
 | --- | --- | --- | --- |
 | `ONECONFIG_GPG_PASSPHRASE` | Giải mã `shell-mobile/1config.tar.gpg` | repository | — |
-| `GIST_TOKEN` | PAT (classic, scope `gist`) để đăng file build lên gist "omnibox builds" | repository | — |
 
 ## Nội dung bundle `1config`
 
 | File trong `1config/` | Dùng bởi | Chứa | Nhạy cảm |
 | --- | --- | --- | --- |
-| `env/internal.env`, `env/production.env` | `cp.sh` → `src/.env` | `BASE_URL` | Thấp |
+| `env/internal.env`, `env/production.env` | `cp.sh` → `src/.env` (CI luôn dùng `production`) | `BASE_URL` | Thấp |
 | `android/omnibox-upload.keystore` + `android/keystore.properties` | `cp.sh` → `src/android/` | Upload key Android `co.gcalls.omnibox` | **Cao** |
-| `android/app.env` | CI | `APP_ID`, `PLAY_TRACK`, `PLAY_UPLOAD` | Thấp |
+| `android/app.env` | CI | `APP_ID` (track do CI quyết định: test → internal, main → production) | Thấp |
 | `android/play-service-account.json` | CI, `chplay/` | `play-publisher@omnibox-515602` (Google Play Developer API) | **Cao** |
 | `ios/app.env` | CI, `appconnect/` | `APP_ID`, `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `APP_REVIEW_*` | Trung bình |
 | `ios/AuthKey.p8` | CI, `appconnect/` | App Store Connect API key (tạo bằng gad.appl6@gcalls.co) | **Cao** |

@@ -11,6 +11,16 @@ Quy ước:
 - Mỗi ngôn ngữ tối đa khoảng 450 ký tự (Google Play giới hạn 500, đã tính dòng phiên bản).
 - Merge vào `main` mà thiếu mục của phiên bản → CI dừng trước khi phát hành.
 
+## 1.0.7
+
+### vi
+
+- iPhone: khi Omnibox là ứng dụng gọi mặc định, bấm số điện thoại trên web hoặc trong ứng dụng khác sẽ hiện lựa chọn gọi qua Internet hoặc SIM, và số được điền sẵn vào tổng đài.
+
+### en-US
+
+- iPhone: with Omnibox as the default calling app, tapping a phone number on the web or in other apps now asks whether to call over the Internet or with the SIM, and fills the number into the call center.
+
 ## 1.0.6
 
 ### vi
