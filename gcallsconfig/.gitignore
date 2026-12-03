@@ -1,0 +1,29 @@
+# =====================================================================================
+#  .gitignore – gcallsconfig (repo public)
+#  Bí mật chỉ lên git dưới dạng 1config.tar.gpg (xem 1config/README.md sau khi giải mã).
+# =====================================================================================
+
+# 1config – cấu hình & khoá (chỉ bản mã hoá được commit)
+/1config/
+/1config.tar
+/1config.tar.gz
+/1config.zip
+!/1config.tar.gpg
+
+# File copy ra bởi 1config/cp.sh | cp.ps1
+/config.json
+/.env
+.env.*
+!.env.example
+
+# Build: chứa cấu hình mã hoá bằng khoá có trong bundle callbox ⇒ không commit.
+# npm publish vẫn đóng gói build/ nhờ "files" trong package.json.
+/build/
+/callbox-config-encrypt.json
+dist/
+
+node_modules/
+package-lock.json
+*.log
+.DS_Store
+Thumbs.db

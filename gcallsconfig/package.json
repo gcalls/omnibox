@@ -1,0 +1,40 @@
+{
+  "name": "@gcalls/gcallsconfig",
+  "version": "1.0.33",
+  "description": "This is gcalls config",
+  "main": "build/index.js",
+  "files": [
+    "build"
+  ],
+  "publishConfig": {
+    "@gcalls:registry": "https://gitlab.com/api/v4/projects/45747975/packages/npm/"
+  },
+  "scripts": {
+    "dev": "watch 'npm run build' src",
+    "build": "webpack build --config ./webpack.config.js",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "crypto-js": "4.1.1",
+    "dotenv": "^16.0.3",
+    "node-fetch": "^2.6.11"
+  },
+  "devDependencies": {
+    "standard-version": "^9.3.1",
+    "watch": "^1.0.2",
+    "webpack": "^5.82.0",
+    "webpack-cli": "^4.9.1"
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-conventional-changelog"
+    }
+  },
+  "keywords": [],
+  "author": "Internship 2021",
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/gcalls/secrets/gcallsconfig.git"
+  }
+}
