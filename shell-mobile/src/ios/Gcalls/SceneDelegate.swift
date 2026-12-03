@@ -50,14 +50,33 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
 
   func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
     // Cuộc gọi từ danh bạ / lịch sử cuộc gọi / Siri (CallKit) → gcalls://<số> cho JS (Linking)
-    if let phone = Self.phoneNumber(from: userActivity) {
+    // Số lấy từ NSUserActivity; không có thì lấy số StartCallIntentHandler (AppDelegate) đã lưu khi iOS hỏi handler
+    let phone = Self.phoneNumber(from: userActivity)
+      ?? (Self.isCallActivity(userActivity) ? UserDefaults.standard.string(forKey: "pendingCall") : nil)
+    if let phone = phone, !phone.isEmpty {
       Self.savePhoneNumber(phone)
-      if let url = URL(string: "gcalls://" + (phone.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? phone)) {
-        RCTLinkingManager.application(UIApplication.shared, open: url, options: [:])
-      }
+      Self.emitToJS(phone)
       return
     }
     RCTLinkingManager.scene(scene, continue: userActivity)
+  }
+
+  /// Gửi gcalls://<số> tới sự kiện Linking 'url' của JS (App.tsx → hộp chọn Internet/SIM).
+  /// KHÔNG dùng RCTLinkingManager.application(_:open:options:): app có UISceneConfigurations nên RN 0.88 coi là
+  /// scene app và hàm đó trả NO, không phát sự kiện (RCTLinkingManager.mm handleAppDelegateURL) – lỗi của 1.0.6.
+  /// RCTLinkingManager lắng nghe "RCTOpenURLNotification" (userInfo["url"]) – cùng cơ chế postNotificationWithURL.
+  private static func emitToJS(_ phone: String) {
+    let encoded = phone.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? phone
+    NotificationCenter.default.post(
+      name: Notification.Name("RCTOpenURLNotification"),
+      object: nil,
+      userInfo: ["url": "gcalls://" + encoded]
+    )
+  }
+
+  private static func isCallActivity(_ activity: NSUserActivity) -> Bool {
+    let t = activity.activityType
+    return t == "INStartCallIntent" || t == "INStartAudioCallIntent" || activity.interaction?.intent is INStartCallIntent
   }
 
   /// Số điện thoại cần gọi, từ yêu cầu gọi hệ thống giao cho app:

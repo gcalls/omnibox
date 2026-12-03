@@ -4,7 +4,7 @@
 
   1config/store/android/whatsnew/whatsnew-<locale>   → Google Play "Có gì mới" (r0adkll/upload-google-play)
   1config/store/ios/<locale>/release_notes.txt       → App Store "What's New" (store_sync_ios.py)
-                                                       và TestFlight "What to Test" (ios_testflight_external.py)
+                                                       và TestFlight "What to Test" (ios_testflight.py)
 
 Văn bản = "Phiên bản x.y.z" / "Version x.y.z" + các dòng của mục `## x.y.z` → `### <locale>`.
 Cách dùng:  python3 -I scripts/release-notes.py --version 1.0.1 [--strict] [--print]

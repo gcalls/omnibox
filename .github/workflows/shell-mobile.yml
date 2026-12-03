@@ -1,55 +1,42 @@
 # =====================================================================================
-#  CI/CD riêng cho dự án shell-mobile trong monorepo omnibox (không dùng fastlane).
+#  CI/CD shell-mobile (monorepo omnibox, không fastlane). BUILD MỘT LẦN trên dev, dùng lại tới khi phát hành.
 #
-#  Chạy khi push/merge vào main hoặc test VÀ có thay đổi trong shell-mobile/:
-#    shell-mobile/src/android/**  → build Android (APK + AAB)
-#    shell-mobile/src/ios/**      → build iOS (IPA; ký App Store nếu 1config có bộ ký)
-#    shell-mobile/src/** khác, shell-mobile/1config.tar.gpg → build cả hai
-#  (chi tiết: shell-mobile/scripts/ci-detect-changes.sh)
+#    dev  ──push──►  build Android (APK + AAB) / iOS (IPA ký App Store), cấu hình 1config production
+#                    → artifact của lần chạy (shell-mobile-android, shell-mobile-ios), giữ 90 ngày
+#     │ PR dev → test   (.github/workflows/branch-flow.yml: test chỉ nhận PR từ dev)
+#    test ─merge─►   KHÔNG build: tải artifact của lần build dev khớp mã nguồn (scripts/ci-find-build.sh)
+#                    Android → Google Play track internal   iOS → TestFlight (tester nội bộ, không review)
+#                    rồi XOÁ artifact đó
+#     │ PR test → main  (main chỉ nhận PR từ test)
+#    main ─merge─►   KHÔNG build, KHÔNG upload: nộp duyệt chính bản đã upload ở khâu test
+#                    Android → đưa versionCode sang production (Google duyệt xong tự phát hành)
+#                    iOS     → App Store Review, releaseType AFTER_APPROVAL (Apple duyệt xong tự phát hành)
+#                    shell-mobile/store.sha256 đổi → đồng bộ trang store
 #
-#  Tên file: {branch}-{version}.{apk|ipa}. File được đăng lên gist chung "omnibox builds".
-#  Phiên bản = "version" trong shell-mobile/src/package.json; số build iOS = github.run_number;
-#  versionCode Android = major*10000000 + minor*100000 + patch*1000 + run_number % 1000 (minor, patch < 100) –
-#  app giải mã ngược để biết bản mới đổi major/minor (bắt buộc cập nhật) hay chỉ patch (src/services/appUpdate.js).
-#  Chỉ build nền tảng có code thay đổi (src/android, src/ios) hoặc code dùng chung (src/ còn lại, bundle 1config).
-#  Cấu hình: main → `1config/cp.sh production`, test/khác → `1config/cp.sh internal`.
-#  Phát hành (Marketplace actions + script API, đọc credential trực tiếp từ 1config đã giải mã):
-#    dev    chỉ build + đăng gist (APK, IPA App Store, IPA Ad Hoc + link cài itms-services) – không lên store
-#    test   tester NỘI BỘ, KHÔNG review:
-#           Android → Google Play internal (PLAY_TRACK_TEST) + Internal App Sharing (link trong Summary)
-#           iOS     → TestFlight nhóm nội bộ (nhận mọi build); Ad Hoc (iPhone đã đăng ký UDID) trên gist như dev
-#    main   tester BÊN NGOÀI, tự gửi review:
-#           Android → Google Play closed (alpha) + open (beta) testing (PLAY_TRACK_MAIN) – Google duyệt
-#           iOS     → TestFlight nhóm ngoài TESTFLIGHT_EXTERNAL_GROUP + link công khai – Beta App Review;
-#                     chuẩn bị phiên bản App Store (metadata, What's New, gắn build) nhưng KHÔNG nộp
-#    Phát hành công khai (Google Play production, App Store): chủ dự án làm trên Play Console / App Store Connect.
-#    shell-mobile/store.sha256 thay đổi (nội dung 1config/store trong bundle mã hoá) → main: đồng bộ trang
-#           store (scripts/store-sync-android.sh, scripts/store_sync_ios.py) mà không build lại.
-#  Không dùng Firebase. Google Play cần 1config/android/play-service-account.json; thiếu file thì Android chỉ
-#  build + đăng gist.
-#  Google Play: app chưa phát hành lần nào thì release chỉ được là draft (scripts/play-release-status.sh
-#  tự nhận biết) – bản đầu tiên bấm phát hành trên Play Console, từ đó CI phát hành tự động.
+#  Nền tảng được xử lý (scripts/ci-detect-changes.sh, so commit trước/sau của lần push):
+#    src/android/** → Android; src/ios/**, scripts/ios-build.sh → iOS; src/** khác, 1config.tar.gpg → cả hai
+#  Tên file: omnibox-{version}.{apk|aab|ipa}. Phiên bản = "version" trong shell-mobile/src/package.json:
+#    x.y.z – x: thay đổi lớn cả hai hệ điều hành; y: thay đổi nhỏ cả hai hệ điều hành; z: thay đổi nhỏ của một
+#    hệ điều hành. Số build iOS = số lần chạy (run_number) của lần build dev; versionCode Android =
+#    major*10000000 + minor*100000 + patch*1000 + run_number % 1000 (minor, patch < 100) – app giải mã ngược ra
+#    x.y.z; phiên bản mới hơn → bắt buộc cập nhật (src/services/appUpdate.js).
+#  Không hiện link tải / link tester trong Summary. Không dùng gist, không Ad Hoc, không alpha/beta/TestFlight ngoài.
+#  Google Play: app chưa phát hành lần nào thì release chỉ được là draft (scripts/play-release-status.sh).
 #
-#  Secrets (Settings → Secrets and variables → Actions → Repository secrets):
-#    ONECONFIG_GPG_PASSPHRASE  passphrase giải mã shell-mobile/1config.tar.gpg
-#    GIST_TOKEN                PAT có quyền ghi gist (classic: scope "gist")
-#
-#  Dự án khác trong omnibox: tạo workflow riêng với `paths: ['<thư-mục>/**']` và dùng lại
-#  .github/scripts/publish-to-gist.sh.
+#  Secrets: ONECONFIG_GPG_PASSPHRASE (giải mã shell-mobile/1config.tar.gpg)
 # =====================================================================================
 name: shell-mobile
 
 on:
   push:
-    branches: [main, test, dev]
+    branches: [dev, test, main]
     paths:
       - "shell-mobile/**"
-      - ".github/workflows/shell-mobile.yml"   # sửa CI cũng phải chạy trên test để cổng main nhận commit
-      - ".github/scripts/**"
-  workflow_dispatch:
+      - ".github/workflows/shell-mobile.yml"
+  workflow_dispatch:   # chỉ có tác dụng trên dev: build lại (vd. artifact đã hết hạn)
     inputs:
       platform:
-        description: "Nền tảng cần build"
+        description: "Nền tảng cần build (chỉ chạy trên nhánh dev)"
         type: choice
         options: [both, android, ios]
         default: both
@@ -60,12 +47,11 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read          # cổng main: đọc kết quả workflow của cùng commit trên nhánh test
+  actions: write         # test: đọc lần chạy dev, tải + xoá artifact
 
 env:
-  CONFIG_MODE: ${{ github.ref_name == 'main' && 'production' || 'internal' }}
-  # Nhánh được phát hành lên store: test → tester, main → review
-  STORE_BRANCH: ${{ github.ref_name == 'main' || github.ref_name == 'test' }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   changes:
@@ -81,6 +67,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - name: Chạy tay chỉ dành cho dev
+        if: github.event_name == 'workflow_dispatch' && github.ref_name != 'dev'
+        run: |
+          echo "::error::Chỉ chạy tay trên nhánh dev (test/main dùng lại bản build của dev)"; exit 1
       - id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -88,32 +78,12 @@ jobs:
           AFTER: ${{ github.sha }}
           PLATFORM: ${{ inputs.platform }}
         run: bash shell-mobile/scripts/ci-detect-changes.sh
-      # main chỉ phát hành đúng mã nguồn đã chạy thành công trên test. So CÂY FILE (tree), không so SHA: merge PR
-      # test → main (Merge commit / Squash / Rebase) luôn tạo commit mới nhưng tree giống hệt commit đã xanh trên test.
-      # Fast-forward test → main vẫn được (cùng SHA nên cùng tree). main có commit chưa qua test → tree khác → chặn.
-      - name: Cổng main – mã nguồn phải xanh trên nhánh test
-        if: github.ref_name == 'main' && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
-          green="$(gh run list -R "$GITHUB_REPOSITORY" --workflow shell-mobile.yml --branch test --status success \
-                     --limit 50 --json headSha --jq '.[].headSha' | sort -u)"
-          for sha in $green; do
-            t="$(git rev-parse --verify --quiet "$sha^{tree}" \
-                 || gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.tree.sha 2>/dev/null || true)"
-            if [ "$t" = "$tree" ]; then
-              echo "Commit ${GITHUB_SHA::7} có cùng mã nguồn (tree ${tree::7}) với ${sha::7} đã xanh trên test → cho phép phát hành"
-              exit 0
-            fi
-          done
-          echo "::error::Mã nguồn của ${GITHUB_SHA::7} (tree ${tree::7}) chưa chạy thành công trên nhánh test – đẩy lên test, chờ xanh, rồi merge PR test → main (main không được có commit chưa qua test)"
-          exit 1
 
+  # ============================== dev: build ==============================
   android:
     name: Android (APK + AAB)
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: github.ref_name == 'dev' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -121,28 +91,18 @@ jobs:
         working-directory: shell-mobile
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-node@v5
         with:
           node-version-file: shell-mobile/src/.node-version
           cache: npm
           cache-dependency-path: shell-mobile/src/package-lock.json
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
-
-      - name: Giải mã 1config và chạy cp.sh (${{ env.CONFIG_MODE }})
-        env:
-          ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
-        run: |
-          [ -n "$ONECONFIG_GPG_PASSPHRASE" ] || { echo "::error::Thiếu secret ONECONFIG_GPG_PASSPHRASE"; exit 1; }
-          gpg --batch --yes --quiet --pinentry-mode loopback --decrypt \
-              --passphrase "$ONECONFIG_GPG_PASSPHRASE" 1config.tar.gpg | tar -xz
-          bash 1config/cp.sh "$CONFIG_MODE"
-
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
       - name: Phiên bản từ package.json (versionName + versionCode)
         run: |
           v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
@@ -151,44 +111,17 @@ jobs:
           code=$(( ma*10000000 + mi*100000 + pa*1000 + GITHUB_RUN_NUMBER % 1000 ))
           echo "APP_VERSION=$v" >> "$GITHUB_ENV"; echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "Phiên bản $v, versionCode $code"
-
-      # "Có gì mới" / "What's New" / "What to Test" của phiên bản này, từ shell-mobile/RELEASE_NOTES.md (main: bắt buộc có)
-      - name: Ghi chú phát hành ${{ env.APP_VERSION }}
-        run: python3 -I scripts/release-notes.py --version "$APP_VERSION" ${{ github.ref_name == 'main' && '--strict' || '' }}
-
-      # Biến không bí mật từ 1config/android/app.env (APP_ID, PLAY_TRACK_TEST, PLAY_TRACK_MAIN, PLAY_UPLOAD)
-      - name: Đọc 1config/android/app.env
-        id: cfg
-        run: |
-          while IFS='=' read -r k v; do
-            [[ "$k" =~ ^[A-Z_]+$ ]] && echo "$(echo "$k" | tr 'A-Z' 'a-z')=$v" >> "$GITHUB_OUTPUT"
-          done < <(grep -E '^[A-Z_]+=' 1config/android/app.env)
-          [ -f 1config/android/play-service-account.json ] && echo "has_play=true" >> "$GITHUB_OUTPUT" || echo "has_play=false" >> "$GITHUB_OUTPUT"
-          # test → PLAY_TRACK_TEST (internal, không review); main → PLAY_TRACK_MAIN (alpha,beta – Google duyệt).
-          # Production không do CI đẩy: phát hành công khai làm trên Play Console.
-          if [ "$GITHUB_REF_NAME" = main ]; then t="$(sed -n 's/^PLAY_TRACK_MAIN=//p' 1config/android/app.env)"; t="${t:-alpha,beta}"
-          else t="$(sed -n 's/^PLAY_TRACK_TEST=//p' 1config/android/app.env)"; t="${t:-internal}"; fi
-          case ",$t," in *,production,*) echo "::error::production không được đẩy từ CI"; exit 1 ;; esac
-          echo "track=$t" >> "$GITHUB_OUTPUT"
-          if [ -f 1config/android/play-service-account.json ]; then
-            st="$(bash scripts/play-release-status.sh)"   # lỗi API → bước này lỗi, không upload nhầm dạng draft
-            echo "release_status=$st" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Cache node_modules
         id: nm
         uses: actions/cache@v4
         with:
           path: shell-mobile/src/node_modules
           key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('shell-mobile/src/.node-version', 'shell-mobile/src/package-lock.json', 'shell-mobile/src/patches/**') }}
-
       - name: Cài dependency JS
         if: steps.nm.outputs.cache-hit != 'true'
         working-directory: shell-mobile/src
         run: npm ci --no-audit --no-fund
-
       - name: Build APK + AAB (Gradle)
-        id: build
         working-directory: shell-mobile/src/android
         run: |
           chmod +x gradlew
@@ -196,47 +129,23 @@ jobs:
           mkdir -p ../../dist
           cp app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab ../../dist/
           ls -la ../../dist
-          echo "apk=$(cd ../../dist && ls -1 "$PWD"/*.apk | head -n1)" >> "$GITHUB_OUTPUT"
-
       - uses: actions/upload-artifact@v5
         with:
           name: shell-mobile-android
-          path: shell-mobile/dist/*.apk
+          path: |
+            shell-mobile/dist/*.apk
+            shell-mobile/dist/*.aab
           if-no-files-found: error
-          retention-days: 7
-
-      # ---- test: internal (không review) + Internal App Sharing;  main: alpha + beta (tester ngoài, Google duyệt) --
-      - name: Google Play (AAB ${{ env.APP_VERSION }} / ${{ env.VERSION_CODE }} → ${{ steps.cfg.outputs.track }}, ${{ steps.cfg.outputs.release_status }})
-        if: env.STORE_BRANCH == 'true' && steps.cfg.outputs.has_play == 'true' && steps.cfg.outputs.play_upload == 'true'
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJson: shell-mobile/1config/android/play-service-account.json
-          packageName: ${{ steps.cfg.outputs.app_id }}
-          releaseFiles: shell-mobile/dist/*.aab
-          tracks: ${{ steps.cfg.outputs.track }}
-          status: ${{ steps.cfg.outputs.release_status }}
-          whatsNewDirectory: shell-mobile/1config/store/android/whatsnew
-
-      - name: Google Play Internal App Sharing (link cài ngay, không cần review)
-        if: github.ref_name == 'test' && steps.cfg.outputs.has_play == 'true' && steps.cfg.outputs.play_upload == 'true'
-        run: bash scripts/play-internal-sharing.sh "$(ls -1 dist/*.aab | head -n1)"
-
-      - name: Link cho tester Android (Summary)
-        if: env.STORE_BRANCH == 'true' && steps.cfg.outputs.has_play == 'true' && steps.cfg.outputs.play_upload == 'true'
-        run: bash scripts/play-tester-summary.sh
-
+          retention-days: 90
       - name: Dọn cấu hình đã giải mã
         if: always()
-        run: |
-          [ -f 1config/cp.sh ] && bash 1config/cp.sh --clean || true
-          rm -rf 1config
+        run: bash scripts/ci-1config.sh --clean
 
   ios:
     name: iOS (IPA)
     needs: changes
-    if: needs.changes.outputs.ios == 'true'
-    # Xcode 26 (iOS 26 SDK) – App Store chỉ nhận bản build bằng SDK mới nhất
-    runs-on: macos-26
+    if: github.ref_name == 'dev' && needs.changes.outputs.ios == 'true'
+    runs-on: macos-26          # Xcode 26 (iOS 26 SDK) – App Store chỉ nhận bản build bằng SDK mới nhất
     timeout-minutes: 90
     env:
       BUILD_NUMBER: ${{ github.run_number }}
@@ -245,157 +154,220 @@ jobs:
         working-directory: shell-mobile
     steps:
       - uses: actions/checkout@v5
-
       - name: Phiên bản từ package.json
         run: echo "APP_VERSION=$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')" >> "$GITHUB_ENV"
-
-      # Dùng Xcode mặc định của runner: chỉ bản này có sẵn nền tảng iOS để build.
       - name: Phiên bản Xcode
         id: xcode
         run: |
           echo "version=$(xcodebuild -version | head -1 | tr -d ' ')" >> "$GITHUB_OUTPUT"
           xcodebuild -version
-
       - uses: actions/setup-node@v5
         with:
           node-version-file: shell-mobile/src/.node-version
           cache: npm
           cache-dependency-path: shell-mobile/src/package-lock.json
-
-      - name: Giải mã 1config và chạy cp.sh (${{ env.CONFIG_MODE }})
-        env:
-          ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
-        run: |
-          [ -n "$ONECONFIG_GPG_PASSPHRASE" ] || { echo "::error::Thiếu secret ONECONFIG_GPG_PASSPHRASE"; exit 1; }
-          gpg --batch --yes --quiet --pinentry-mode loopback --decrypt \
-              --passphrase "$ONECONFIG_GPG_PASSPHRASE" 1config.tar.gpg | tar -xz
-          bash 1config/cp.sh "$CONFIG_MODE"
-
-      # "Có gì mới" / "What's New" / "What to Test" của phiên bản này, từ shell-mobile/RELEASE_NOTES.md (main: bắt buộc có)
-      - name: Ghi chú phát hành ${{ env.APP_VERSION }}
-        run: python3 -I scripts/release-notes.py --version "$APP_VERSION" ${{ github.ref_name == 'main' && '--strict' || '' }}
-
-      # Có đủ bộ ký trong 1config (tạo bằng 1config/appconnect/asc-signing.sh) thì build bản ký App Store,
-      # không thì build IPA không ký như trước.
-      - name: Kiểm tra bộ ký iOS trong 1config
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      # Bộ ký (tạo bằng 1config/appconnect/asc-signing.sh) bắt buộc: bản build này sẽ lên thẳng App Store
+      - name: Bộ ký iOS trong 1config
         id: sign
         run: |
-          d=1config/ios; ok=true
+          d=1config/ios
           for f in AuthKey.p8 distribution.p12 signing.env profiles/omnibox-appstore.mobileprovision; do
-            [ -f "$d/$f" ] || { echo "thiếu $d/$f"; ok=false; }
+            [ -f "$d/$f" ] || { echo "::error::Thiếu $d/$f trong 1config"; exit 1; }
           done
-          grep -q '^ASC_KEY_ID=<TODO' $d/app.env && { echo "ASC_KEY_ID chưa điền"; ok=false; }
-          echo "signed=$ok" >> "$GITHUB_OUTPUT"
-          if [ "$ok" = true ]; then
-            P12_PASSWORD="$(sed -n 's/^P12_PASSWORD=//p' $d/signing.env)"; echo "::add-mask::$P12_PASSWORD"
-            P12_B64="$(base64 < $d/distribution.p12 | tr -d '\n')"; echo "::add-mask::$P12_B64"
-            { echo "p12_password=$P12_PASSWORD"; echo "p12_b64=$P12_B64"
-              echo "asc_key_id=$(sed -n 's/^ASC_KEY_ID=//p' $d/app.env)"
-              echo "asc_issuer_id=$(sed -n 's/^ASC_ISSUER_ID=//p' $d/app.env)"
-              echo "asc_key<<ASC_KEY_EOF"; cat $d/AuthKey.p8; echo; echo "ASC_KEY_EOF"; } >> "$GITHUB_OUTPUT"
-            # App record trên App Store Connect (API không tạo được – phải tạo tay) quyết định có upload TestFlight
-            app_id="$(sed -n 's/^APP_ID=//p' $d/app.env)"
-            n="$(bash 1config/appconnect/asc-api.sh GET "/v1/apps?filter[bundleId]=$app_id&fields[apps]=bundleId" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("data",[])))')"
-            [ "$n" -gt 0 ] && echo "has_app=true" >> "$GITHUB_OUTPUT" || { echo "has_app=false" >> "$GITHUB_OUTPUT"; echo "::warning::Chưa có app record $app_id trên App Store Connect – bỏ qua upload TestFlight"; }
-            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-            for p in $d/profiles/*.mobileprovision; do
-              uuid="$(security cms -D -i "$p" | plutil -extract UUID raw -o - -)"
-              cp "$p" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
-              echo "đã cài profile $(basename "$p") ($uuid)"
-            done
-          fi
-
-      # Phiên bản đã được Apple duyệt/phát hành thì không nhận build mới (kể cả TestFlight) → dừng sớm, không build 10 phút
+          P12_PASSWORD="$(sed -n 's/^P12_PASSWORD=//p' $d/signing.env)"; echo "::add-mask::$P12_PASSWORD"
+          P12_B64="$(base64 < $d/distribution.p12 | tr -d '\n')"; echo "::add-mask::$P12_B64"
+          { echo "p12_password=$P12_PASSWORD"; echo "p12_b64=$P12_B64"; } >> "$GITHUB_OUTPUT"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          for p in $d/profiles/*.mobileprovision; do
+            uuid="$(security cms -D -i "$p" | plutil -extract UUID raw -o - -)"
+            cp "$p" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+          done
+      # Phiên bản đã được Apple duyệt/phát hành thì không nhận build mới → dừng sớm, không build 10 phút
       - name: Phiên bản iOS ${{ env.APP_VERSION }} còn nhận build?
-        if: env.STORE_BRANCH == 'true' && steps.sign.outputs.signed == 'true' && steps.sign.outputs.has_app == 'true'
         run: python3 -I scripts/ios_version_open.py --version "$APP_VERSION"
-
-      - name: Nạp chứng chỉ Apple Distribution vào keychain
-        if: steps.sign.outputs.signed == 'true'
-        uses: apple-actions/import-codesign-certs@v3
+      - uses: apple-actions/import-codesign-certs@v3
         with:
           p12-file-base64: ${{ steps.sign.outputs.p12_b64 }}
           p12-password: ${{ steps.sign.outputs.p12_password }}
-
       - name: Cache node_modules
         id: nm
         uses: actions/cache@v4
         with:
           path: shell-mobile/src/node_modules
           key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('shell-mobile/src/.node-version', 'shell-mobile/src/package-lock.json', 'shell-mobile/src/patches/**') }}
-
-      - name: Cache CocoaPods (Pods + bản tải về)
+      - name: Cache CocoaPods
         uses: actions/cache@v4
         with:
           path: |
             shell-mobile/src/ios/Pods
             ~/Library/Caches/CocoaPods
           key: pods-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('shell-mobile/src/ios/Podfile', 'shell-mobile/src/ios/Podfile.lock', 'shell-mobile/src/package-lock.json', 'shell-mobile/src/patches/**') }}
-
-      # DerivedData: giữ phần đã biên dịch của các pod giữa các lần chạy (cùng dependency + cùng Xcode)
       - name: Cache DerivedData
         uses: actions/cache@v4
         with:
           path: shell-mobile/src/ios/build/DerivedData
           key: dd-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('shell-mobile/src/ios/Podfile', 'shell-mobile/src/ios/Podfile.lock', 'shell-mobile/src/package-lock.json', 'shell-mobile/src/patches/**') }}
-
       - name: Cài dependency JS + CocoaPods
         working-directory: shell-mobile/src
         run: |
-          if [ "${{ steps.nm.outputs.cache-hit }}" != "true" ]; then
-            npm ci --no-audit --no-fund
-          fi
+          [ "${{ steps.nm.outputs.cache-hit }}" = "true" ] || npm ci --no-audit --no-fund
           cd ios && pod install
-
-      # Kênh Ad Hoc: profile gồm mọi iPhone đã đăng ký (1config/appconnect/asc-device.sh); chưa có máy → bỏ qua
-      - name: Profile Ad Hoc
-        if: steps.sign.outputs.signed == 'true' && (github.ref_name == 'dev' || github.ref_name == 'test')
-        run: python3 -I scripts/ios_adhoc_profile.py
-
-      - name: Build IPA (xcodebuild, ${{ steps.sign.outputs.signed == 'true' && 'ký App Store' || 'không ký' }})
-        id: build
+      - name: Build IPA (ký App Store, ${{ env.APP_VERSION }} build ${{ env.BUILD_NUMBER }})
         env:
-          SIGNED: ${{ steps.sign.outputs.signed == 'true' && '1' || '0' }}
-        run: |
-          OUT_DIR="$PWD/dist" bash scripts/ios-build.sh
-          echo "ipa=$(ls -1 "$PWD"/dist/*.ipa | head -n1)" >> "$GITHUB_OUTPUT"
-
+          SIGNED: "1"
+        run: OUT_DIR="$PWD/dist" bash scripts/ios-build.sh
       - uses: actions/upload-artifact@v5
         with:
           name: shell-mobile-ios
-          path: |
-            shell-mobile/dist/*.ipa
-            shell-mobile/dist/*.manifest.plist
+          path: shell-mobile/dist/*.ipa
           if-no-files-found: error
-          retention-days: 7
-
-      # ---- test / main + đã có bộ ký: TestFlight;  main: nộp App Store Review ------------------------
-      - name: Upload TestFlight (${{ env.APP_VERSION }} build ${{ env.BUILD_NUMBER }})
-        if: env.STORE_BRANCH == 'true' && steps.sign.outputs.signed == 'true' && steps.sign.outputs.has_app == 'true'
-        uses: apple-actions/upload-testflight-build@v1
-        with:
-          app-path: ${{ steps.build.outputs.ipa }}
-          issuer-id: ${{ steps.sign.outputs.asc_issuer_id }}
-          api-key-id: ${{ steps.sign.outputs.asc_key_id }}
-          api-private-key: ${{ steps.sign.outputs.asc_key }}
-
-      # test: chỉ tester nội bộ (không review) + bảng link;  main: nhóm ngoài + link công khai, gửi Beta App Review
-      - name: TestFlight ${{ github.ref_name == 'main' && 'tester ngoài (Beta App Review)' || 'tester nội bộ (không review)' }}
-        if: env.STORE_BRANCH == 'true' && steps.sign.outputs.signed == 'true' && steps.sign.outputs.has_app == 'true'
-        run: python3 -I scripts/ios_testflight_external.py --version "$APP_VERSION" --build "$BUILD_NUMBER" ${{ github.ref_name == 'test' && '--internal-only' || '' }}
-
+          retention-days: 90
       - name: Dọn cấu hình đã giải mã
         if: always()
-        run: |
-          [ -f 1config/cp.sh ] && bash 1config/cp.sh --clean || true
-          rm -rf 1config
+        run: bash scripts/ci-1config.sh --clean
 
-  # Chuẩn bị phiên bản App Store (main, KHÔNG nộp): đồng bộ metadata + What's New, gắn build hợp lệ mới nhất của
-  # phiên bản trong package.json. Nộp duyệt / phát hành công khai: chủ dự án làm trên App Store Connect.
-  ios_submit:
-    name: Chuẩn bị App Store (không nộp)
-    needs: [changes, ios]
-    if: ${{ !cancelled() && github.ref_name == 'main' && needs.changes.result == 'success' && needs.ios.result != 'failure' }}
+  # ============================== test: upload store từ artifact của dev ==============================
+  android_test:
+    name: Android → Google Play internal
+    needs: changes
+    if: github.ref_name == 'test' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: shell-mobile
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Tìm bản build Android trên dev
+        id: find
+        run: bash scripts/ci-find-build.sh android --artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: shell-mobile-android
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: shell-mobile/dist
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      - name: Phiên bản + ghi chú phát hành
+        run: |
+          v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          python3 -I scripts/release-notes.py --version "$v"
+      - name: Cấu hình Google Play (1config/android/app.env)
+        id: cfg
+        run: |
+          [ -f 1config/android/play-service-account.json ] || { echo "::error::Thiếu 1config/android/play-service-account.json"; exit 1; }
+          echo "app_id=$(sed -n 's/^APP_ID=//p' 1config/android/app.env)" >> "$GITHUB_OUTPUT"
+          echo "release_status=$(bash scripts/play-release-status.sh)" >> "$GITHUB_OUTPUT"
+          ls -la dist
+      - name: Google Play internal (${{ env.APP_VERSION }}, lần build dev #${{ steps.find.outputs.run_number }})
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJson: shell-mobile/1config/android/play-service-account.json
+          packageName: ${{ steps.cfg.outputs.app_id }}
+          releaseFiles: shell-mobile/dist/*.aab
+          tracks: internal
+          status: ${{ steps.cfg.outputs.release_status }}
+          whatsNewDirectory: shell-mobile/1config/store/android/whatsnew
+      - name: Xoá artifact đã upload
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ steps.find.outputs.artifact_id }}"
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean
+
+  ios_test:
+    name: iOS → TestFlight nội bộ
+    needs: changes
+    if: github.ref_name == 'test' && needs.changes.outputs.ios == 'true'
+    runs-on: macos-26          # upload-testflight-build dùng xcrun altool
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: shell-mobile
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Tìm bản build iOS trên dev
+        id: find
+        run: bash scripts/ci-find-build.sh ios --artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: shell-mobile-ios
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: shell-mobile/dist
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      - name: Phiên bản + ghi chú phát hành + khoá App Store Connect
+        id: asc
+        run: |
+          v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          python3 -I scripts/release-notes.py --version "$v"
+          d=1config/ios
+          { echo "ipa=$(ls -1 "$PWD"/dist/*.ipa | head -n1)"
+            echo "key_id=$(sed -n 's/^ASC_KEY_ID=//p' $d/app.env)"
+            echo "issuer_id=$(sed -n 's/^ASC_ISSUER_ID=//p' $d/app.env)"
+            echo "key<<ASC_KEY_EOF"; cat $d/AuthKey.p8; echo; echo "ASC_KEY_EOF"; } >> "$GITHUB_OUTPUT"
+      - name: Phiên bản iOS ${{ env.APP_VERSION }} còn nhận build?
+        run: python3 -I scripts/ios_version_open.py --version "$APP_VERSION"
+      - name: Upload TestFlight (${{ env.APP_VERSION }} build ${{ steps.find.outputs.run_number }})
+        uses: apple-actions/upload-testflight-build@v1
+        with:
+          app-path: ${{ steps.asc.outputs.ipa }}
+          issuer-id: ${{ steps.asc.outputs.issuer_id }}
+          api-key-id: ${{ steps.asc.outputs.key_id }}
+          api-private-key: ${{ steps.asc.outputs.key }}
+      - name: TestFlight tester nội bộ (không review)
+        run: python3 -I scripts/ios_testflight.py --version "$APP_VERSION" --build "${{ steps.find.outputs.run_number }}"
+      - name: Xoá artifact đã upload
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ steps.find.outputs.artifact_id }}"
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean
+
+  # ============================== main: nộp duyệt bản đã upload ở khâu test ==============================
+  android_release:
+    name: Android → production (Google duyệt, tự phát hành)
+    needs: changes
+    if: github.ref_name == 'main' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: shell-mobile
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Tìm bản build Android trên dev
+        id: find
+        run: bash scripts/ci-find-build.sh android
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      - name: Phiên bản, versionCode + ghi chú phát hành
+        run: |
+          v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
+          IFS=. read -r ma mi pa <<< "$v"
+          code=$(( ma*10000000 + mi*100000 + pa*1000 + ${{ steps.find.outputs.run_number }} % 1000 ))
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"; echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+          python3 -I scripts/release-notes.py --version "$v" --strict
+      - name: Google Play production (${{ env.APP_VERSION }} / ${{ env.VERSION_CODE }})
+        run: bash scripts/play-promote.sh "$VERSION_CODE" "$APP_VERSION" production
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean
+
+  ios_release:
+    name: iOS → App Store Review (tự phát hành khi duyệt)
+    needs: changes
+    if: github.ref_name == 'main' && needs.changes.outputs.ios == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -403,36 +375,36 @@ jobs:
         working-directory: shell-mobile
     steps:
       - uses: actions/checkout@v5
-      - name: Giải mã 1config
-        env:
-          ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+        with:
+          fetch-depth: 0
+      - name: Tìm bản build iOS trên dev
+        id: find
+        run: bash scripts/ci-find-build.sh ios
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      - name: Phiên bản + ghi chú phát hành
         run: |
-          gpg --batch --yes --quiet --pinentry-mode loopback --decrypt \
-              --passphrase "$ONECONFIG_GPG_PASSPHRASE" 1config.tar.gpg | tar -xz
-          bash 1config/cp.sh production
-      - name: Phiên bản từ package.json
-        run: echo "APP_VERSION=$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')" >> "$GITHUB_ENV"
-      - name: Ghi chú phát hành ${{ env.APP_VERSION }}
-        run: python3 -I scripts/release-notes.py --version "$APP_VERSION" --strict
+          v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          python3 -I scripts/release-notes.py --version "$v" --strict
       # venv riêng: script chạy python -I (bỏ qua site-packages của user) – pip --user không dùng được
       - name: Python venv + Pillow (screenshot App Store)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
-          "$RUNNER_TEMP/venv/bin/python" -I -c 'import PIL; print("Pillow", PIL.__version__)'
-      - name: Chuẩn bị App Store ${{ env.APP_VERSION }} (build mới nhất, không nộp)
-        run: '"$RUNNER_TEMP/venv/bin/python" -I scripts/ios_submit.py --version "$APP_VERSION" --build latest --no-submit'
+      - name: App Store Review ${{ env.APP_VERSION }} build ${{ steps.find.outputs.run_number }} (AFTER_APPROVAL)
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -I scripts/ios_submit.py --version "$APP_VERSION" \
+            --build "${{ steps.find.outputs.run_number }}" --release-type AFTER_APPROVAL
       - name: Dọn cấu hình đã giải mã
         if: always()
-        run: |
-          [ -f 1config/cp.sh ] && bash 1config/cp.sh --clean || true
-          rm -rf 1config
+        run: bash scripts/ci-1config.sh --clean
 
   store:
     name: Đồng bộ trang store
-    # Chờ job Android: Google Play chỉ cho mở một edit tại một thời điểm (upload AAB cũng dùng edit)
-    needs: [changes, android]
-    if: ${{ !cancelled() && needs.changes.outputs.store == 'true' && needs.android.result != 'failure' && github.ref_name == 'main' }}
+    # Chờ job Android: Google Play chỉ cho mở một edit tại một thời điểm
+    needs: [changes, android_release]
+    if: ${{ !cancelled() && github.ref_name == 'main' && needs.changes.outputs.store == 'true' && needs.android_release.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -440,53 +412,23 @@ jobs:
         working-directory: shell-mobile
     steps:
       - uses: actions/checkout@v5
-      - name: Giải mã 1config (nội dung store ở 1config/store)
-        env:
-          ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+      - name: Giải mã 1config (production)
+        run: bash scripts/ci-1config.sh
+      - name: Phiên bản + ghi chú phát hành
         run: |
-          gpg --batch --yes --quiet --pinentry-mode loopback --decrypt \
-              --passphrase "$ONECONFIG_GPG_PASSPHRASE" 1config.tar.gpg | tar -xz
-          bash 1config/cp.sh production
-      - name: Phiên bản từ package.json
-        run: echo "APP_VERSION=$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')" >> "$GITHUB_ENV"
-      - name: Ghi chú phát hành ${{ env.APP_VERSION }}
-        run: python3 -I scripts/release-notes.py --version "$APP_VERSION" --strict
+          v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          python3 -I scripts/release-notes.py --version "$v" --strict
       - name: Pillow (chuyển WebP → PNG, chỉnh kích thước screenshot)
         run: python3 -m pip install --quiet pillow
       - name: Google Play (listing, icon, feature graphic, screenshot, liên hệ)
         env:
           SYNC_SCREENSHOTS: ${{ needs.changes.outputs.shots_android == 'true' && '1' || '0' }}
         run: bash scripts/store-sync-android.sh
-      - name: App Store Connect (metadata, screenshot, xếp hạng, giá, App Review, TestFlight)
+      - name: App Store Connect (metadata, screenshot, xếp hạng, giá, App Review)
         env:
           SYNC_SCREENSHOTS: ${{ needs.changes.outputs.shots_ios == 'true' && '1' || '0' }}
         run: python3 scripts/store_sync_ios.py
       - name: Dọn cấu hình đã giải mã
         if: always()
-        run: |
-          [ -f 1config/cp.sh ] && bash 1config/cp.sh --clean || true
-          rm -rf 1config
-
-  publish:
-    name: Đăng lên gist omnibox
-    needs: [android, ios]
-    if: ${{ !cancelled() && (needs.android.result == 'success' || needs.ios.result == 'success') }}
-    runs-on: ubuntu-latest
-    concurrency:
-      group: omnibox-gist
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: .github/scripts
-
-      - uses: actions/download-artifact@v5
-        with:
-          pattern: shell-mobile-*
-          merge-multiple: true
-          path: dist
-
-      - name: Đăng file và kiểm tra tải về qua curl
-        env:
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
-        run: bash .github/scripts/publish-to-gist.sh dist/*
+        run: bash scripts/ci-1config.sh --clean

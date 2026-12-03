@@ -72,25 +72,8 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
-/**
- * Tên branch cho file build: ưu tiên biến môi trường CI, sau đó `git`.
- * Ký tự không hợp lệ cho tên file (vd. "/") đổi thành "-". Giữ đồng bộ với scripts/ios-build.sh.
- */
-def buildBranchName() {
-    def branch = ["GITHUB_HEAD_REF", "GITHUB_REF_NAME", "CI_COMMIT_BRANCH", "BRANCH_NAME"]
-            .collect { System.getenv(it) }
-            .find { it }
-    if (!branch) {
-        try {
-            def proc = ["git", "rev-parse", "--abbrev-ref", "HEAD"].execute(null, rootDir)
-            proc.waitFor()
-            branch = proc.text.trim()
-        } catch (ignored) { }
-    }
-    if (!branch || branch == "HEAD") branch = "detached"
-    return branch.replaceAll(/[^A-Za-z0-9._-]+/, "-")
-}
-def artifactBaseName = { String versionName -> "${buildBranchName()}-${versionName}" }
+// Tên file build: omnibox-{versionName}.apk / .aab (không kèm tên nhánh). Giữ đồng bộ với scripts/ios-build.sh.
+def artifactBaseName = { String versionName -> "omnibox-${versionName}" }
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -102,9 +85,9 @@ android {
         applicationId "co.gcalls.omnibox"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // CI truyền VERSION_CODE (tăng theo mỗi lần chạy workflow); build local mặc định 1
+        // CI truyền VERSION_CODE (major*10^7 + minor*10^5 + patch*10^3 + số lần chạy % 1000); build local mặc định 1
         versionCode((System.getenv("VERSION_CODE") ?: "1") as Integer)
-        // Tag v1.2.3 → APP_VERSION=1.2.3 (CI); build thường mặc định 1.0
+        // CI truyền APP_VERSION = "version" trong src/package.json; build local mặc định 1.0
         versionName(System.getenv("APP_VERSION") ?: "1.0")
         // Định danh phải duy nhất trên máy: suy ra từ applicationId (dùng trong res/xml qua @string)
         resValue "string", "contacts_account_type", "${applicationId}.contacts"
@@ -148,7 +131,7 @@ android {
         }
     }
 
-    // Tên APK: {branch}-{versionName}.apk; AAB đổi tên sau bước bundle
+    // Tên APK: omnibox-{versionName}.apk; AAB đổi tên sau bước bundle
     applicationVariants.all { variant ->
         variant.outputs.each { output ->
             output.outputFileName = "${artifactBaseName(variant.versionName)}.apk"

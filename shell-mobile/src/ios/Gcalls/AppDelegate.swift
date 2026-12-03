@@ -44,6 +44,16 @@ final class StartCallIntentHandler: NSObject, INStartCallIntentHandling {
   }
 
   func handle(intent: INStartCallIntent, completion: @escaping (INStartCallIntentResponse) -> Void) {
+    // Lưu số ngay tại đây (intent chắc chắn có contacts): phòng khi NSUserActivity iOS giao sau đó không kèm
+    // interaction/intent → SceneDelegate và JS (App.tsx, pendingCall) vẫn có số để hiện hộp chọn Internet/SIM
+    if var phone = intent.contacts?.first?.personHandle?.value {
+      if phone.lowercased().hasPrefix("tel:") { phone = String(phone.dropFirst(4)) }
+      phone = phone.trimmingCharacters(in: .whitespaces)
+      if !phone.isEmpty {
+        UserDefaults.standard.set(phone, forKey: "phoneNumber")
+        UserDefaults.standard.set(phone, forKey: "pendingCall")
+      }
+    }
     completion(INStartCallIntentResponse(code: .continueInApp, userActivity: nil))
   }
 }

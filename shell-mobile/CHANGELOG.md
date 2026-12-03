@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### 1.0.7
+
+- iOS: 1.0.6 mở được Omnibox từ link `tel:` (app gọi mặc định) nhưng không hiện hộp chọn Internet/SIM và callbox không nhận số. `SceneDelegate` gửi `gcalls://<số>` bằng `RCTLinkingManager.application(_:open:options:)`, mà app có `UISceneConfigurations` nên React Native 0.88 coi là scene app và hàm này trả `NO`, không phát sự kiện `url` cho JS:
+  - `SceneDelegate`: phát thẳng `RCTOpenURLNotification` (cơ chế `postNotificationWithURL` của `RCTLinkingManager`); activity không có số thì dùng số handler đã lưu.
+  - `AppDelegate` (`StartCallIntentHandler.handle`): lưu số vào `pendingCall`/`phoneNumber` ngay khi nhận `INStartCallIntent`.
+  - `App.tsx`: đọc lại `pendingCall` mỗi lần app trở lại `active` (trước đây chỉ đọc một lần lúc dựng màn hình).
+- Yêu cầu cập nhật (`services/appUpdate.js`): mọi phiên bản mới hơn (đổi major, minor hoặc patch) đều bắt buộc cập nhật.
+- Phiên bản `x.y.z`: x = thay đổi lớn cả hai hệ điều hành, y = thay đổi nhỏ cả hai hệ điều hành, z = thay đổi nhỏ của một hệ điều hành.
+- CI/CD: build một lần trên `dev` (cấu hình production, artifact GitHub Actions) → merge `test`: tải artifact, upload Google Play internal / TestFlight nội bộ rồi xoá artifact → merge `main`: nộp duyệt chính bản đó (Google Play production; App Store Review `AFTER_APPROVAL`), tự phát hành khi duyệt xong. `test` chỉ nhận PR từ `dev`, `main` chỉ nhận PR từ `test` (`branch-flow.yml`). Bỏ gist (`publish-to-gist.sh`, secret `GIST_TOKEN`), iOS Ad Hoc, Google Play alpha/beta + Internal App Sharing, TestFlight nhóm ngoài + Beta App Review, bảng link trong Summary; tên file `omnibox-{version}` (không kèm tên nhánh).
+- Dọn app cũ `co.gcalls.shell` (đã gỡ trên cả App Store và Google Play): bundle `1config.tar.gpg` mã hoá lại, bỏ `archive/co.gcalls.shell/` (`google-services.json`, service account `firebase-app-distribution@` / `play-publisher@mobile-dev-13d1a`, upload keystore cũ, `fastlane.env`) và `prompt.md` (thiết lập Google Cloud `mobile-dev-13d1a`); `chplay/` mặc định `co.gcalls.omnibox`; `android/app.env` bỏ `PLAY_TRACK_*`, `PLAY_UPLOAD`. Repo: xoá `note.md`, `.gitlab-ci.yml` (pipeline GitLab cũ dùng fastlane + Firebase App Distribution), `res/xml/account_type.xml` (không dùng, account type `co.gcalls.shell`).
+
 ### 1.0.6
 
 - Số từ link `tel:` / `gcalls://` / yêu cầu gọi iOS chỉ bỏ tiền tố `tel:` (`gcalls://`), giữ nguyên số như trong link (`src/utils/phone.js`, `SceneDelegate`): không bỏ khoảng trắng/dấu, không đổi đầu số `0xx` → `+84`. 1.0.5 tự thêm `+84` nên callbox nhận số khác với link; trước 1.0.5 link `tel:` không bị thêm `+84` nhưng callbox nhận cả chữ `tel:`. Gọi bằng SIM (`CallChooser`) chỉ giữ chữ số và `+*#` khi tạo URL gọi.

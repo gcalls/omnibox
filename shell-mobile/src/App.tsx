@@ -181,9 +181,16 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
         onCallRequest(event.url);
       }
     });
-    
+
+    // iOS: app đang chạy nền, bấm tel: → native lưu pendingCall rồi đưa app lên. Đọc lại mỗi lần app active để
+    // không phụ thuộc duy nhất vào sự kiện Linking (trùng thì onCallRequest tự bỏ trong 5 giây)
+    const stateSub = AppState.addEventListener('change', s => {
+      if (s === 'active') getItem('pendingCall').then(p => p && onCallRequest(p));
+    });
+
           return () => {
             linkSub.remove();
+            stateSub.remove();
           };
     
   }, []);

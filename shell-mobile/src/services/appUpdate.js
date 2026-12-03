@@ -1,11 +1,12 @@
 // Phiên bản đang cài + yêu cầu cập nhật khi store có bản mới hơn (không dùng Firebase/Google Cloud).
 //
-// Chính sách: bản mới đổi major hoặc minor (1.0.x → 1.1.0, 2.0.0) → BẮT BUỘC cập nhật;
-//             chỉ đổi patch (1.0.1 → 1.0.2) → nhắc, cho phép bỏ qua (nhắc lại ở lần mở app sau).
+// Chính sách (từ 1.0.7): store có phiên bản x.y.z MỚI HƠN (đổi major, minor hoặc patch) → BẮT BUỘC cập nhật.
+//             Cùng x.y.z nhưng build mới hơn (Android versionCode) → nhắc, cho phép bỏ qua.
+//             Bản ≤ 1.0.6 đã cài chỉ bắt buộc khi major/minor đổi (logic cũ nằm trong bản đã cài).
 //
 // Android: Google Play In-App Updates (AppUpdateModule). Play chỉ trả versionCode của bản mới, nên CI đặt
 //   versionCode = major*10000000 + minor*100000 + patch*1000 + (số build % 1000)   (minor, patch < 100)
-//   (xem .github/workflows/shell-mobile.yml) để giải mã ngược ra major/minor.
+//   (xem .github/workflows/shell-mobile.yml) để giải mã ngược ra major/minor/patch.
 // iOS: so với phiên bản trên App Store (iTunes Lookup API), mở trang App Store để cập nhật.
 import { Alert, Linking, NativeModules, Platform } from 'react-native';
 
@@ -14,7 +15,7 @@ const CODE_SCHEME_MIN = 10000000;
 
 let cachedInfo = null;
 let alertOpen = false;
-let optionalShown = false; // nhắc bản patch tối đa 1 lần mỗi lần mở app
+let optionalShown = false; // nhắc bản không bắt buộc tối đa 1 lần mỗi lần mở app
 
 const vi = (() => {
   try {
@@ -49,7 +50,7 @@ function cmp(a, b) {
   return a.major - b.major || a.minor - b.minor || a.patch - b.patch;
 }
 function isMandatory(store, current) {
-  return store.major > current.major || (store.major === current.major && store.minor > current.minor);
+  return cmp(store, current) > 0;
 }
 function decodeVersionCode(code) {
   return {
