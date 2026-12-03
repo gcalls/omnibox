@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <title>Gcalls</title>
+    <style>
+      body {
+        background-color: #f2e7fe;
+      }
+      h5 {
+        color: #5c3c92;
+      }
+      .radio-container {
+        display: flex;
+        flex-direction: row;
+      }
+      .radio-container label {
+        margin-right: 10px;
+      }
+      #text-option {
+        background-color: #f2f2f2;
+        border-radius: 5px;
+        padding: 10px;
+        margin-top: 20px;
+        }
+    </style>
+  </head>
+  <body>
+    <h5> Display Options</h5>
+    <div class="radio-container">
+      <label>
+        <input type="radio" id="option-left" name="options" value="left" checked> Left
+      </label>
+      <label>
+        <input type="radio" id="option-right" name="options" value="right"> Right
+      </label>
+
+      <button id="save-button" 
+      style="
+       background-color: #5c3c92;
+       color: white;
+      padding: 10px 24px;
+      text-align: center;
+      box-shadow: 0px 2px 2px rgba(0, 0, 0, 0.3);
+      ">
+      Save</button>
+      
+    </div>
+
+
+    <div id="text-option"></div>
+
+
+    <script src="options.js"></script>
+  </body>
+</html>

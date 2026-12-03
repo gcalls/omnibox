@@ -1,0 +1,16 @@
+# shell-extension – không có cấu hình bí mật. Nếu sau này có (vd. khoá ký .pem, API key Chrome Web Store),
+# đặt vào 1config/ và commit bản mã hoá 1config.tar.gpg như shell-mobile.
+/1config/
+/1config.tar
+/1config.tar.gz
+/1config.zip
+!/1config.tar.gpg
+
+# Khoá ký / gói extension đã build
+*.pem
+*.crx
+*.zip
+.env
+.env.*
+.DS_Store
+Thumbs.db

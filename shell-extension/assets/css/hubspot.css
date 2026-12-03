@@ -1,0 +1,41 @@
+table tbody tr td.string-cell.column-phone,
+table tbody tr td.string-cell.column-hotline_number,
+table tbody tr td.string-cell.column-mobilephone
+ {
+    color: #0607ef;
+    text-decoration: underline;
+    position: relative;
+}
+
+.clickcall-tooltip {
+    display: none;
+    /*position: absolute;
+    z-index: 10000;*/
+    width: 16px;
+    height: 16px;
+    background-image: url('chrome-extension://__MSG_@@extension_id__/assets/img/minicall.png');
+    background-size: cover;
+    cursor: pointer;
+    margin-left: 3px;
+}
+
+.info-hubspot .info-general .info-detail div {
+    flex-basis:33.3%;
+    overflow: hidden;
+}
+
+.info-integration .btn-add-ticket{
+    font-size:14px;
+    color:#33475b;
+    font-weight:bold;
+    border:none
+}
+.add-ticket-detail input, .add-ticket-detail textarea, .send-ticket-outer{
+    width: 95% !important;
+}
+.send-ticket-outer{
+    text-align: right;
+}
+#firstname-hubspot{
+    padding: 5px 10px;
+}

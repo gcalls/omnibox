@@ -1,0 +1,15 @@
+# 1config – thông tin nhạy cảm (chỉ bản mã hoá được commit, xem 1config/README.md)
+/1config/
+/1config.tar
+/1config.tar.gz
+/1config.zip
+!/1config.tar.gpg
+
+.env
+.env.*
+*.pem
+*.key
+.sfdx/
+.sf/
+.DS_Store
+Thumbs.db

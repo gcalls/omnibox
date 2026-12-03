@@ -1,0 +1,9 @@
+# Lưới an toàn cho cả monorepo (repo public). Mỗi dự án có .gitignore riêng chi tiết hơn.
+# Bí mật chỉ được commit dạng mã hoá <dự-án>/1config.tar.gpg – không bao giờ commit thư mục 1config/ dạng rõ.
+1config/
+1config.tar
+1config.tar.gz
+!1config.tar.gpg
+
+# Repo cấu hình hạ tầng (GitLab gcallsce/config-gcalls) – không bao giờ đưa vào repo này
+/config-gcalls/

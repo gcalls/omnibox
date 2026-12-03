@@ -1,0 +1,26 @@
+.clickcall-tooltip {
+    display: none;
+    /*position: absolute;
+    z-index: 10000;*/
+    width: 16px;
+    height: 16px;
+    background-image: url('chrome-extension://__MSG_@@extension_id__/assets/img/minicall.png');
+    background-size: cover;
+    cursor: pointer;
+    margin-left: 3px;
+}
+
+.name-detail{
+    padding: 10px 0;
+}
+
+.info-sogo .info-general .info-detail div {
+    flex-basis:33.3%;
+    overflow: hidden;
+}
+
+.info-student{
+    background: #e4e1e191;
+    margin-bottom: 5px;
+    padding: 5px;
+}

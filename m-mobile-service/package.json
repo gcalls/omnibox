@@ -1,0 +1,64 @@
+{
+  "name": "gcall-3.1-mobile-service",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo OK",
+    "lint": "eslint **/*.js",
+    "debug": "export NODE_ENV=debug && node index.js",
+    "start": "pm2 start index.js --name mobile-service --no-daemon --log-date-format='MM-DD hh:mm:ss.SSS A'",
+    "dev": "nodemon index.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "await-to-js": "^2.0.1",
+    "axios": "^0.17.1",
+    "babel-core": "^6.26.0",
+    "babel-plugin-transform-object-rest-spread": "^6.26.0",
+    "babel-polyfill": "^6.26.0",
+    "babel-preset-env": "^1.6.1",
+    "babel-register": "^6.26.0",
+    "bluebird": "^3.5.1",
+    "body-parser": "^1.18.2",
+    "cors": "^2.8.4",
+    "cross-env": "^5.2.0",
+    "dotenv": "^4.0.0",
+    "express": "^4.16.2",
+    "express-device": "^0.4.2",
+    "express-session": "^1.17.2",
+    "fs": "^0.0.1-security",
+    "jsonwebtoken": "^8.1.0",
+    "keycloak-connect": "^16.1.1",
+    "keycloak-connect-multirealm": "^2.1.0",
+    "mkdirp": "^0.5.1",
+    "mobile-detect": "^1.4.2",
+    "mongodb": "3.2.2",
+    "path": "^0.12.7",
+    "redis": "^2.8.0",
+    "socket.io": "^2.2.0",
+    "winston": "^2.4.0",
+    "winston-daily-rotate-file": "^1.7.2"
+  },
+  "devDependencies": {
+    "chai": "^4.1.2",
+    "chai-as-promised": "^7.1.1",
+    "chai-http": "^3.0.0",
+    "mocha": "^6.2.0",
+    "morgan": "^1.9.1",
+    "nodemon": "^2.0.7"
+  },
+  "nyc": {
+    "require": [
+      "babel-polyfill",
+      "babel-register"
+    ],
+    "reporter": [
+      "lcov",
+      "text"
+    ],
+    "sourceMap": false,
+    "instrument": false
+  }
+}

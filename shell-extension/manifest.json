@@ -1,0 +1,47 @@
+{
+	"manifest_version": 3,
+	"name": "Gcalls Callbox",
+	"description": "Click to call any contacts inside various CRM platforms",
+	"permissions": ["storage"],
+	"version": "1.2.3",
+	"icons": {
+		"16": "icons/icon16.png",
+		"48": "icons/icon48.png",
+		"128": "icons/icon128.png"
+	},
+	"action": {
+		"default_icon": "icons/logo.png"
+	},
+	"options_ui": {
+		"page": "options.html",
+		"open_in_tab": false
+	},
+	"content_scripts": [
+		{
+			"matches": [
+				"<all_urls>"
+			],
+			"css": [
+				"assets/css/click-to-call.css",
+				"assets/css/font-awesome.min.css"
+			],
+			"js": [
+				"assets/js/gcallsSdk.js",
+				"assets/js/socket.io.js",
+				"callbox/addCallbox.js",
+				"callbox/renderTooltip.js",
+				"options.js"
+			]
+		}
+	],
+	"web_accessible_resources": [
+		{
+            "matches": ["<all_urls>"],
+            "resources": ["assets/*"]
+        },
+		{
+            "matches": ["<all_urls>"],
+            "resources": ["icons/logo.png"]
+        }
+	]
+}
