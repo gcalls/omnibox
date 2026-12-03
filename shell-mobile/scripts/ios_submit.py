@@ -5,10 +5,11 @@
   2. Khai báo build không dùng mã hoá ngoài miễn trừ (khớp ITSAppUsesNonExemptEncryption = NO)
   3. Đồng bộ metadata (store_sync_ios.py --version) – phải thành công
   4. Gắn build vào phiên bản App Store đang soạn, rồi tạo + gửi yêu cầu duyệt
-Phát hành: theo releaseType trên App Store Connect (MANUAL: bấm Release sau khi Apple duyệt).
---no-submit (CI nhánh main): chỉ đồng bộ metadata + gắn build, KHÔNG nộp – nộp/phát hành công khai làm trên App Store Connect.
-Cách dùng:  python3 -I scripts/ios_submit.py --version 1.2.3 --build 42|latest [--timeout 2700]
-CI: job "Nộp App Store Review" (ios_submit) chạy mỗi lần push main – đã nộp/đã phát hành thì bỏ qua.
+Phát hành: --release-type (mặc định AFTER_APPROVAL = tự phát hành ngay khi Apple duyệt xong).
+--no-submit: chỉ đồng bộ metadata + gắn build, KHÔNG nộp (chạy tay khi cần).
+Cách dùng:  python3 -I scripts/ios_submit.py --version 1.2.3 --build 42|latest [--release-type AFTER_APPROVAL|MANUAL]
+CI: job "App Store Review" chạy khi merge vào main, với build đã upload TestFlight ở khâu merge vào test
+(không build/upload lại) – đã nộp/đã phát hành thì bỏ qua.
 """
 import argparse, os, subprocess, sys, time
 
@@ -22,6 +23,8 @@ def main():
     ap.add_argument("--build", required=True, help="số build, hoặc latest = build mới nhất của phiên bản")
     ap.add_argument("--timeout", type=int, default=2700)
     ap.add_argument("--no-submit", action="store_true", help="chỉ chuẩn bị phiên bản (metadata + build), không nộp duyệt")
+    ap.add_argument("--release-type", default="AFTER_APPROVAL", choices=["AFTER_APPROVAL", "MANUAL"],
+                    help="AFTER_APPROVAL: tự phát hành khi Apple duyệt; MANUAL: bấm Release trên App Store Connect")
     a = ap.parse_args()
     app_id = s.call("GET", f"/v1/apps?filter[bundleId]={s.IOS_ENV['APP_ID']}")["data"][0]["id"]
 
@@ -78,6 +81,10 @@ def main():
     ver_id = vers[0]["id"]
     s.call("PATCH", f"/v1/appStoreVersions/{ver_id}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
     print(f"Đã gắn build {a.build} vào phiên bản {a.version}")
+    # Sau store_sync_ios.py (có thể đặt releaseType theo 1config) → ép theo --release-type
+    s.call("PATCH", f"/v1/appStoreVersions/{ver_id}", {"data": {"type": "appStoreVersions", "id": ver_id,
+           "attributes": {"releaseType": a.release_type}}})
+    print(f"Phát hành: {a.release_type}")
     if a.no_submit:
         print(f"✔ Phiên bản {a.version} đã sẵn sàng trên App Store Connect (build {a.build}, What's New, metadata) – "
               "chưa nộp: bấm \"Add for Review\" trên App Store Connect khi muốn phát hành công khai")
@@ -95,7 +102,7 @@ def main():
             raise
     s.call("PATCH", f"/v1/reviewSubmissions/{sub_id}", {"data": {"type": "reviewSubmissions", "id": sub_id,
            "attributes": {"submitted": True}}})
-    print(f"✔ Đã nộp App Store Review: {a.version} ({a.build}) – phát hành theo releaseType sau khi Apple duyệt")
+    print(f"✔ Đã nộp App Store Review: {a.version} ({a.build}) – phát hành {a.release_type}")
 
 
 if __name__ == "__main__":
