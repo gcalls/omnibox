@@ -1,6 +1,6 @@
 # Omnibox (shell-mobile)
 
-Ứng dụng di động Omnibox (`co.gcalls.omnibox`) của Gcalls cho Android và iOS, viết bằng React Native. Ứng dụng là lớp vỏ native bọc một WebView chạy softphone web (f-callbox). Lớp vỏ lo phần native: deep link `tel:`/`gcalls:`, danh bạ, âm thanh, CallKit, thông báo.
+Ứng dụng di động Omnibox (`co.gcalls.omnibox`) của Gcalls cho Android và iOS, viết bằng React Native. Ứng dụng là lớp vỏ native bọc một WebView chạy softphone web (f-callbox). Lớp vỏ lo phần native: deep link `tel:`/`gcalls:`, danh bạ, âm thanh, CallKit. Từ 1.1.0 không còn thông báo / badge (app chỉ gọi ra, gửi SMS).
 
 ## Cấu trúc
 

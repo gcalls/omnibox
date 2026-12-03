@@ -1,5 +1,6 @@
 package co.gcalls.shell
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -33,9 +34,19 @@ class MainActivity : ReactActivity() {
       @Suppress("DEPRECATION") isBluetoothScoOn = false
       @Suppress("DEPRECATION") isSpeakerphoneOn = true
     }
-    // Quyền (micro, thông báo, thiết bị lân cận/Bluetooth) xin ở màn hình cấp quyền lần đầu bên JS (components/Boot.tsx),
+    // Quyền (micro, thiết bị lân cận/Bluetooth) xin ở màn hình cấp quyền lần đầu bên JS (components/Boot.tsx),
     // có giải thích lý do – không xin ở đây nữa: trước đây xin lại mỗi lần onStart và trùng requestCode với
     // PermissionsAndroid của React Native (đánh số từ 0) → kết quả quyền trả nhầm, yêu cầu quyền bên JS bị treo.
+  }
+
+  // Omnibox không còn thông báo / badge (1.1.0 – chỉ gọi ra, gửi SMS): xoá thông báo bản cũ còn trên thanh thông báo
+  // (launcher đếm chúng thành số đỏ trên icon) và kênh "Gcalls" cũ khỏi Cài đặt
+  override fun onResume() {
+    super.onResume()
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).apply {
+      cancelAll()
+      deleteNotificationChannel("Gcalls")
+    }
   }
 
   override fun onNewIntent(intent: Intent) {

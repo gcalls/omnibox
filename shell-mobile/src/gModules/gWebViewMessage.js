@@ -3,23 +3,17 @@ import { gConst } from '../utils/gConst';
 import gScreenSetting from '../utils/gScreenSetting'; 
 import { getDataFromLocalStorage, saveDataToLocalStorage, setupAndroidSpeakerOff, setupAndroidSpeakerOn } from './gNativeAndroidModule';
 import { getDataFromStorageIos, saveDataToStorageIos } from './gNativeIosModule';
-import pushNotificationService from '../services/pushNotification';
 
 
 export const handleWebViewMessage = (payload) => {
   try {
     const dataPayload = JSON.parse(payload.nativeEvent.data);
-    console.log(gConst.REACT_NATIVE_LOCAL_PUSH)
     switch (dataPayload.type) {
       case gConst.REACT_NATIVE_ALERT:
         break;
 
       case gConst.REACT_NATIVE_LOCAL_PUSH:
-        pushNotificationService.localNotification({
-          channelId: 'Gcalls',
-          title: dataPayload.title,
-          message: dataPayload.message,
-        });
+        // Bỏ từ 1.1.0: Omnibox không hiện thông báo / badge (chỉ gọi ra, gửi SMS) – callbox gửi thì bỏ qua
         break;
 
       case gConst.MOBILE_INTEGRATOR:

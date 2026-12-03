@@ -3,6 +3,7 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import Intents
 import UIKit
+import UserNotifications
 
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
@@ -42,6 +43,19 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     }
 
    
+  }
+
+  // Omnibox không còn thông báo / badge (1.1.0 – chỉ gọi ra, gửi SMS): mỗi lần app hiện lên thì xoá thông báo bản cũ
+  // trong Trung tâm thông báo và đưa số đỏ trên icon về 0
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    let center = UNUserNotificationCenter.current()
+    center.removeAllDeliveredNotifications()
+    center.removeAllPendingNotificationRequests()
+    if #available(iOS 16.0, *) {
+      center.setBadgeCount(0)
+    } else {
+      UIApplication.shared.applicationIconBadgeNumber = 0
+    }
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

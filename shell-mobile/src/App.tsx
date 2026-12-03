@@ -23,7 +23,6 @@ import Spinner from 'react-native-loading-spinner-overlay';
 import WebView from 'react-native-webview';
 import Contact from './components/contact';
 import { gConst } from './utils/gConst';
-import pushNotificationService from './services/pushNotification';
 import { getDataFromLocalStorage, saveDataToLocalStorage, setupAndroidSpeakerOff, setupAndroidSpeakerOn } from './gModules/gNativeAndroidModule';
 import { getDataFromStorageIos, saveDataToStorageIos } from './gModules/gNativeIosModule';
 import GestureRecognizer from 'react-native-swipe-gestures';
@@ -66,6 +65,46 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
 
 
   const [phoneNumber, setPhoneNumber] = useState('')
+
+  // ---- Gửi số vào callbox chắc chắn tới nơi (1.1.0) ----------------------------------------------------------------
+  // Omnibox luôn mở lạnh (không chạy nền): callbox còn đang tải / đăng nhập lại Keycloak / SPA chưa gắn listener
+  // "message" thì postMessage một lần sẽ mất (Android lúc được lúc không, iOS luôn mất). Nên giữ số trong hàng đợi và
+  // gửi lại mỗi 1 giây khi WebView đang ở trang callbox (bỏ qua trang đăng nhập), đồng thời đặt
+  // window.__OMNIBOX_PENDING_CALL__ để SPA tự đọc khi khởi động. Dừng khi: callbox xác nhận
+  // (ReactNativeWebView.postMessage({type:'PHONE_RECEIVED'})), người dùng chạm vào callbox (đang sửa số), hoặc hết giờ.
+  const SEND_WINDOW_MS = 45000 // tính từ lúc tới trang callbox lần đầu
+  const TOUCH_GRACE_MS = 3000 // chạm sớm hơn mốc này (vừa tới callbox) vẫn tiếp tục gửi
+  const callboxHost = String(BASE_URL || '').replace(/^https?:\/\//, '').split('/')[0]
+  const currentUrl = useRef('')
+  const pendingSend = useRef<{ number: string; arrivedAt: number; queuedAt: number } | null>(null)
+  const [pendingJs, setPendingJs] = useState('true;')
+  const onCallbox = () => !!callboxHost && currentUrl.current.includes(callboxHost)
+  const stopPending = (result: string) => {
+    if (!pendingSend.current) return
+    pendingSend.current = null
+    setPendingJs('window.__OMNIBOX_PENDING_CALL__ = undefined; true;')
+    track('phone_delivery', { result })
+  }
+  const flushPending = () => {
+    const p = pendingSend.current
+    if (!p) return
+    const now = Date.now()
+    // chờ tới trang callbox tối đa 3 phút (đăng nhập lại), sau đó gửi trong SEND_WINDOW_MS
+    if ((p.arrivedAt && now - p.arrivedAt > SEND_WINDOW_MS) || now - p.queuedAt > 180000) return stopPending('timeout')
+    if (!onCallbox()) return
+    if (!p.arrivedAt) p.arrivedAt = now
+    webViewRef.current?.injectJavaScript(
+      `window.__OMNIBOX_PENDING_CALL__ = ${JSON.stringify(p.number)}; ${doSendDatatoWebView({ phoneNumber: p.number })}; true;`)
+  }
+  const queuePhone = (n: string) => {
+    pendingSend.current = { number: n, arrivedAt: 0, queuedAt: Date.now() }
+    setPendingJs(`window.__OMNIBOX_PENDING_CALL__ = ${JSON.stringify(n)}; true;`)
+    flushPending()
+  }
+  useEffect(() => {
+    const t = setInterval(flushPending, 1000)
+    return () => clearInterval(t)
+  }, [])
   // Click-to-call (link tel: / yêu cầu gọi từ app khác, web): hỏi Internet (callbox) hay SIM – components/CallChooser.tsx
   const [callRequest, setCallRequest] = useState('')
   const lastRequest = useRef({ number: '', at: 0 })
@@ -85,6 +124,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
       setPhoneNumber('')
       setPhoneNumber(n)
       setItem(gConst.PHONE_NUMBER, n)
+      queuePhone(n)
       track('call_choice', { method: 'internet', chooser: 'off' })
       return
     }
@@ -97,6 +137,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
     setPhoneNumber('')
     setPhoneNumber(n) // → updatePhoneNumToCallbox: gửi số vào callbox, người dùng tự bấm gọi trên web app
     setItem(gConst.PHONE_NUMBER, n)
+    queuePhone(n) // gửi lại tới khi callbox nhận (xem "Gửi số vào callbox chắc chắn tới nơi")
   }
   const chooseSim = async () => {
     track('call_choice', { method: 'sim' })
@@ -141,14 +182,8 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
   useEffect(() => {
 
     initPhoneNumber();
-    // Quyền thông báo/micro/Bluetooth: xin ở màn cấp quyền (components/Boot.tsx), không xin chồng lúc khởi động
-
-    let channelObj = {
-      channelId: "Gcalls",
-      channelName: "Gcalls",
-      channelDescription: "",
-    }
-    pushNotificationService.createLocalNotiChannel(channelObj);
+    // Quyền micro/Bluetooth: xin ở màn cấp quyền (components/Boot.tsx), không xin chồng lúc khởi động.
+    // Không còn thông báo / badge (1.1.0): native xoá thông báo cũ + badge mỗi lần mở app (MainActivity, SceneDelegate)
 
 
     if (Platform.OS === gConst.IOS) {
@@ -436,6 +471,7 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
     // url change from webview
     // Auto fill at keyloak page
     let url = webViewState?.url
+    currentUrl.current = url || ''
     handleKeyloakOnClick(url);
     setKeycloakAutoFill(url);
     handleOpenCallButton(url);
@@ -501,7 +537,19 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
           headers={customHeaders}
           javaScriptCanOpenWindowsAutomatically={true}
           injectedJavaScript={doSendDatatoWebView({ phoneNumber: phoneNumber }).toString()}
-          onMessage={handleWebViewMessage}
+          onMessage={(e: any) => {
+            // callbox xác nhận đã nhận số → thôi gửi lại
+            try {
+              if (JSON.parse(e?.nativeEvent?.data)?.type === 'PHONE_RECEIVED') return stopPending('ack')
+            } catch (err) {}
+            handleWebViewMessage(e)
+          }}
+          injectedJavaScriptBeforeContentLoaded={pendingJs}
+          onTouchStart={() => {
+            // người dùng bắt đầu thao tác trên callbox (có thể đang sửa số) → không ghi đè nữa
+            const p = pendingSend.current
+            if (p?.arrivedAt && onCallbox() && Date.now() - p.arrivedAt > TOUCH_GRACE_MS) stopPending('touch')
+          }}
           sharedCookiesEnabled={true}
           scrollEnabled={false}
           source={{
@@ -511,7 +559,11 @@ function App({ onReady }: { onReady?: () => void }): React.JSX.Element {
           key={webKey}
           onLoadStart={() => (readySent.current ? doShowSpinner() : null)}
           onLoad={() => (doHideSpinner())}
-          onLoadEnd={() => markReady()}
+          onLoadEnd={(e: any) => {
+            if (e?.nativeEvent?.url) currentUrl.current = e.nativeEvent.url
+            markReady()
+            flushPending()
+          }}
           onError={(e: any) => {
             reportError(new Error(`WebView: ${e?.nativeEvent?.description || 'load error'}`), 'callbox_load_error')
             track('callbox_load_error')

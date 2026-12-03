@@ -16,11 +16,15 @@ Quy ước:
 ### vi
 
 - Cập nhật Chính sách quyền riêng tư: Omnibox dùng Google Firebase để đo mức độ sử dụng, ghi nhận lỗi và hiệu năng nhằm cải thiện ứng dụng (không thu thập số điện thoại hay nội dung cuộc gọi). Vui lòng đọc và đồng ý lại Điều khoản dịch vụ.
+- Gọi qua Internet từ một số điện thoại trên web hoặc ứng dụng khác: số luôn được điền sẵn vào tổng đài, kể cả khi ứng dụng phải đăng nhập lại.
+- Bỏ thông báo và số đỏ trên biểu tượng ứng dụng.
 - Ổn định và cải thiện hiệu năng.
 
 ### en-US
 
 - Updated Privacy Policy: Omnibox uses Google Firebase to measure usage and record crashes and performance so we can improve the app (no phone numbers or call content are collected). Please review and accept the Terms of Service again.
+- Calling over the Internet from a number on the web or in another app now always fills the number into the call center.
+- Removed notifications and the red badge on the app icon.
 - Stability and performance improvements.
 
 ## 1.0.7

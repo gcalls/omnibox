@@ -226,29 +226,6 @@ export const requestReadPhoneNumberPermission = async () => {
 };
 
 
-export const requestPostNotificationPermission = async () => {
-    try {
-        const granted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-            {
-                title: 'POST_NOTIFICATIONS permission',
-                message:
-                    'Enable POST_NOTIFICATIONS permission ',
-                // buttonNeutral: 'Ask Me Later',
-                buttonNegative: 'Cancel',
-                buttonPositive: 'OK',
-            },
-        );
-        if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-            console.log('can use post notofication permisstion')
-        } else {
-            console.log('cant use post notofication permisstion')
-        }
-    } catch (err) {
-        console.warn(err);
-    }
-};
-
 
 
 
