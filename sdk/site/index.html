@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SDK</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2322c55e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="call/assets/site.css">
+</head>
+<body>
+  <main class="wrap" style="padding:72px 20px">
+    <h1 style="font-size:40px;margin:0 0 8px">SDK</h1>
+    <p class="muted" id="lead">Browser SDKs for calling and messaging.</p>
+    <div class="grid" style="margin-top:28px">
+      <a class="card" href="call/"><div class="ico">📞</div><h3>call</h3><p id="call">SIP / WebRTC calling – sdk-callpack.js</p></a>
+      <div class="card" style="opacity:.55"><div class="ico">💬</div><h3>sms</h3><p class="soon">Coming soon</p></div>
+      <div class="card" style="opacity:.55"><div class="ico">🟢</div><h3>ott</h3><p class="soon">Coming soon</p></div>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var t = {
+        vi: ['SDK trình duyệt cho gọi điện và nhắn tin.', 'Gọi điện SIP / WebRTC – sdk-callpack.js', 'Sắp ra mắt'],
+        ja: ['通話とメッセージのためのブラウザ SDK。', 'SIP / WebRTC 通話 – sdk-callpack.js', '近日公開'],
+        ko: ['통화와 메시징을 위한 브라우저 SDK.', 'SIP / WebRTC 통화 – sdk-callpack.js', '출시 예정'],
+        zh: ['用于通话和消息的浏览器 SDK。', 'SIP / WebRTC 通话 – sdk-callpack.js', '即将推出'],
+      };
+      var lang = localStorage.getItem('sdk.lang') || (navigator.language || 'en').slice(0, 2);
+      var s = t[lang];
+      if (!s) return;
+      document.documentElement.lang = lang;
+      document.getElementById('lead').textContent = s[0];
+      document.getElementById('call').textContent = s[1];
+      document.querySelectorAll('.soon').forEach(function (el) { el.textContent = s[2]; });
+    })();
+  </script>
+</body>
+</html>
