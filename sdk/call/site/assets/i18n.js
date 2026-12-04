@@ -37,7 +37,7 @@ window.I18N = {
     'demo.unhold': 'Resume', 'demo.transfer': 'Transfer', 'demo.events': 'Events', 'demo.clear': 'Clear',
     'demo.calllogs': 'Call logs', 'demo.refresh': 'Refresh', 'demo.calllogs.empty': 'No call yet.',
     'demo.col.time': 'Time', 'demo.col.dir': 'Direction', 'demo.col.remote': 'Number', 'demo.col.status': 'Status', 'demo.col.duration': 'Duration',
-    'st.ws': 'WebSocket', 'st.reg': 'Registered', 'st.storage': 'Storage', 'st.call': 'Call',
+    'st.mic': 'Mic', 'demo.mic.wait': 'Allow the microphone in the browser prompt (address bar) to call…', 'demo.mic.denied': 'Microphone blocked – allow it for this site (lock icon in the address bar), then try again.', 'st.ws': 'WebSocket', 'st.reg': 'Registered', 'st.storage': 'Storage', 'st.call': 'Call',
     'demo.incoming': 'Incoming call from', 'demo.calling': 'Calling', 'demo.incall': 'In call with',
   },
   vi: {
@@ -76,7 +76,7 @@ window.I18N = {
     'demo.unhold': 'Tiếp tục', 'demo.transfer': 'Chuyển', 'demo.events': 'Sự kiện', 'demo.clear': 'Xoá',
     'demo.calllogs': 'Call log', 'demo.refresh': 'Tải lại', 'demo.calllogs.empty': 'Chưa có cuộc gọi.',
     'demo.col.time': 'Thời điểm', 'demo.col.dir': 'Chiều', 'demo.col.remote': 'Số', 'demo.col.status': 'Trạng thái', 'demo.col.duration': 'Thời lượng',
-    'st.ws': 'WebSocket', 'st.reg': 'Đã đăng ký', 'st.storage': 'Storage', 'st.call': 'Cuộc gọi',
+    'st.mic': 'Micro', 'demo.mic.wait': 'Hãy cho phép micro trong hộp hỏi của trình duyệt (thanh địa chỉ) để gọi…', 'demo.mic.denied': 'Micro bị chặn – cho phép micro cho trang này (biểu tượng ổ khoá trên thanh địa chỉ) rồi thử lại.', 'st.ws': 'WebSocket', 'st.reg': 'Đã đăng ký', 'st.storage': 'Storage', 'st.call': 'Cuộc gọi',
     'demo.incoming': 'Cuộc gọi đến từ', 'demo.calling': 'Đang gọi', 'demo.incall': 'Đang nói chuyện với',
   },
   ja: {
@@ -115,7 +115,7 @@ window.I18N = {
     'demo.unhold': '再開', 'demo.transfer': '転送', 'demo.events': 'イベント', 'demo.clear': 'クリア',
     'demo.calllogs': '通話ログ', 'demo.refresh': '更新', 'demo.calllogs.empty': '通話はまだありません。',
     'demo.col.time': '時刻', 'demo.col.dir': '方向', 'demo.col.remote': '番号', 'demo.col.status': '状態', 'demo.col.duration': '通話時間',
-    'st.ws': 'WebSocket', 'st.reg': '登録済み', 'st.storage': 'ストレージ', 'st.call': '通話',
+    'st.mic': 'マイク', 'demo.mic.wait': '発信するには、ブラウザの確認（アドレスバー）でマイクを許可してください…', 'demo.mic.denied': 'マイクがブロックされています。アドレスバーの鍵アイコンからこのサイトのマイクを許可して、もう一度お試しください。', 'st.ws': 'WebSocket', 'st.reg': '登録済み', 'st.storage': 'ストレージ', 'st.call': '通話',
     'demo.incoming': '着信：', 'demo.calling': '発信中：', 'demo.incall': '通話中：',
   },
   ko: {
@@ -154,7 +154,7 @@ window.I18N = {
     'demo.unhold': '재개', 'demo.transfer': '전환', 'demo.events': '이벤트', 'demo.clear': '지우기',
     'demo.calllogs': '통화 기록', 'demo.refresh': '새로고침', 'demo.calllogs.empty': '아직 통화가 없습니다.',
     'demo.col.time': '시각', 'demo.col.dir': '방향', 'demo.col.remote': '번호', 'demo.col.status': '상태', 'demo.col.duration': '통화 시간',
-    'st.ws': 'WebSocket', 'st.reg': '등록됨', 'st.storage': '저장소', 'st.call': '통화',
+    'st.mic': '마이크', 'demo.mic.wait': '전화를 걸려면 브라우저 확인창(주소 표시줄)에서 마이크를 허용하세요…', 'demo.mic.denied': '마이크가 차단되었습니다. 주소 표시줄의 자물쇠 아이콘에서 이 사이트의 마이크를 허용한 뒤 다시 시도하세요.', 'st.ws': 'WebSocket', 'st.reg': '등록됨', 'st.storage': '저장소', 'st.call': '통화',
     'demo.incoming': '수신 전화:', 'demo.calling': '발신 중:', 'demo.incall': '통화 중:',
   },
   zh: {
@@ -193,7 +193,7 @@ window.I18N = {
     'demo.unhold': '恢复', 'demo.transfer': '转接', 'demo.events': '事件', 'demo.clear': '清空',
     'demo.calllogs': '通话记录', 'demo.refresh': '刷新', 'demo.calllogs.empty': '还没有通话。',
     'demo.col.time': '时间', 'demo.col.dir': '方向', 'demo.col.remote': '号码', 'demo.col.status': '状态', 'demo.col.duration': '时长',
-    'st.ws': 'WebSocket', 'st.reg': '已注册', 'st.storage': '存储', 'st.call': '通话',
+    'st.mic': '麦克风', 'demo.mic.wait': '请在浏览器提示（地址栏）中允许使用麦克风以拨打电话…', 'demo.mic.denied': '麦克风已被阻止。请点击地址栏中的锁形图标，为此网站允许麦克风后重试。', 'st.ws': 'WebSocket', 'st.reg': '已注册', 'st.storage': '存储', 'st.call': '通话',
     'demo.incoming': '来电：', 'demo.calling': '正在呼叫：', 'demo.incall': '通话中：',
   },
 };
