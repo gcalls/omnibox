@@ -22,7 +22,7 @@ case "${1:-}" in
     rm -rf "$DIR" sdk/.firebaserc
     exit 0 ;;
   --check)
-    out="$(npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json 2>"$RUNNER_TEMP/fb-check.log" || true)"
+    out="$(cd sdk && npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json 2>"$RUNNER_TEMP/fb-check.log" || true)"
     # luôn có ít nhất channel "live" – 0 hoặc JSON lạ nghĩa là không đọc được thật
     names="$(echo "$out" | jq -r '(.result.channels // .result // [])[]? | .name | split("/") | last' 2>/dev/null || true)"
     n="$(printf '%s' "$names" | grep -c . || true)"
