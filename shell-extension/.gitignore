@@ -1,5 +1,5 @@
-# shell-extension – không có cấu hình bí mật. Nếu sau này có (vd. khoá ký .pem, API key Chrome Web Store),
-# đặt vào 1config/ và commit bản mã hoá 1config.tar.gpg như shell-mobile.
+# shell-extension – 1config/ giữ file không đưa lên repo public (âm thanh chưa rõ bản quyền). Bí mật sau này
+# (khoá ký .pem, API key Chrome Web Store) cũng đặt vào 1config/; chỉ commit 1config.tar.gpg.
 /1config/
 /1config.tar
 /1config.tar.gz
@@ -14,3 +14,6 @@
 .env.*
 .DS_Store
 Thumbs.db
+
+# 1config/files/** – tài sản copy ra bởi 1config/cp.sh (chưa rõ bản quyền, không đưa lên repo public)
+/assets/sounds/

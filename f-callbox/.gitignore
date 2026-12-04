@@ -49,3 +49,7 @@ yarn-error.log*
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 1config/files/** – tài sản copy ra bởi cp.sh (chưa rõ bản quyền, không đưa lên repo public)
+/src/assets/sounds/
+/src/components/sounds/
