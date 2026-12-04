@@ -236,7 +236,7 @@
     phone.on('error', (error) => log(`error – ${error.message || error}`, 'e'));
     phone.on('webhook', (ev) =>
       ev.type === 'sent'
-        ? log(`webhook – sent (HTTP ${ev.status})`, 'ok')
+        ? log(ev.status ? `webhook – sent (HTTP ${ev.status})` : 'webhook – sent (Slack, no-cors: delivered, answer not readable)', 'ok')
         : log(`webhook – error: ${ev.error && ev.error.message} (CORS? the endpoint must allow ${location.origin})`, 'e'),
     );
     phone.on('media', (ev) => {

@@ -85,6 +85,11 @@ phone.on('webhook', (e) => console.log(e.type, e.status || e.error));
 The browser sends the request, so the endpoint must allow CORS for your page (`Access-Control-Allow-Origin` and
 `Access-Control-Allow-Headers: Content-Type`).
 
+**Slack**: an incoming webhook URL (`https://hooks.slack.com/services/…`) is detected automatically (`format: 'slack'`):
+the SDK posts a one-line message such as `↗ outgoing *0983211849* · answered · 1:30`. Slack does not answer CORS, so
+this is a no-cors post – delivered, but the `webhook` event reports `status: 0`. Keep the URL private: anyone who has it
+can post to the channel.
+
 ## Call log storage (optional)
 
 | `storage` | Where records go | Loads |

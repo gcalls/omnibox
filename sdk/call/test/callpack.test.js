@@ -4,7 +4,7 @@ import Callpack from '../src/sdk-callpack.js';
 import { statusFromCause, STATUS } from '../src/sdk/sdk-calllog.js';
 import { requireLib } from '../src/sdk/sdk-loader.js';
 import { createFakeJsSIP, message } from './helpers/fake-jssip.js';
-import { resolveWebhook, sendWebhook } from '../src/sdk/sdk-webhook.js';
+import { resolveWebhook, sendWebhook, slackText } from '../src/sdk/sdk-webhook.js';
 
 const SIP = { uri: 'sip:101@pbx.test', password: 'secret', sockets: ['wss://pbx.test:7443'] };
 
@@ -287,7 +287,9 @@ describe('call log only when used (storage, webhook or calllog handler)', () => 
 describe('webhook', () => {
   test('resolveWebhook: string or object, url required', () => {
     assert.equal(resolveWebhook(null), null);
-    assert.deepEqual(resolveWebhook('https://h/x'), { url: 'https://h/x' });
+    assert.deepEqual(resolveWebhook('https://h/x'), { url: 'https://h/x', format: 'json' });
+    assert.equal(resolveWebhook('https://hooks.slack.com/services/T/B/x').format, 'slack');
+    assert.throws(() => resolveWebhook({ url: 'https://h/x', format: 'xml' }), /format/);
     assert.throws(() => resolveWebhook({ headers: {} }), /url is required/);
   });
 
@@ -321,5 +323,24 @@ describe('webhook', () => {
     } finally {
       globalThis.fetch = saved;
     }
+  });
+});
+
+describe('webhook – Slack', () => {
+  test('slack: form "payload" with a readable text, no-cors (no preflight), status 0', async () => {
+    const seen = [];
+    const cfg = resolveWebhook('https://hooks.slack.com/services/T0/B0/abc');
+    const record = { direction: 'outgoing', remote: '0983211849', remote_name: '', status: 'answered', duration: 90, local: '1007@pbx', start: 0, cause: '' };
+    const status = await sendWebhook(cfg, record, async (url, init) => (seen.push(init), { ok: false, status: 0, type: 'opaque' }));
+    assert.equal(status, 0);
+    assert.equal(seen[0].mode, 'no-cors');
+    assert.equal(seen[0].headers['Content-Type'], 'application/x-www-form-urlencoded');
+    const payload = JSON.parse(decodeURIComponent(seen[0].body.replace(/^payload=/, '')));
+    assert.match(payload.text, /↗ outgoing \*0983211849\* · answered · 1:30 · 1007@pbx/);
+  });
+
+  test('slackText for a missed incoming call shows the cause', () => {
+    const t = slackText({ direction: 'incoming', remote: '090', remote_name: 'An', status: 'missed', cause: 'Canceled', local: '101@x', start: 0 });
+    assert.match(t, /:x: ↙ incoming \*090 \(An\)\* · missed · Canceled/);
   });
 });
