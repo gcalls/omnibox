@@ -22,11 +22,14 @@ case "${1:-}" in
     rm -rf "$DIR" sdk/.firebaserc
     exit 0 ;;
   --check)
-    out="$(npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json --debug 2>"$RUNNER_TEMP/fb-check.log" || true)"
-    n="$(echo "$out" | jq -er '.result.channels | length' 2>/dev/null)" || {
+    out="$(npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json 2>"$RUNNER_TEMP/fb-check.log" || true)"
+    # luôn có ít nhất channel "live" – 0 hoặc JSON lạ nghĩa là không đọc được thật
+    names="$(echo "$out" | jq -r '(.result.channels // .result // [])[]? | .name | split("/") | last' 2>/dev/null || true)"
+    n="$(printf '%s' "$names" | grep -c . || true)"
+    [ "$n" -ge 1 ] || {
       echo "$out"; grep -iE 'error|status|denied|permission|credential|auth' "$RUNNER_TEMP/fb-check.log" | grep -viE 'token\"|bearer|ya29' | tail -n 30
       echo "::error::Không đọc được Firebase Hosting bằng WIF – xem log ở trên (bước auth / quyền của service account)"; exit 1; }
-    echo "✔ WIF: đọc được site $FIREBASE_SITE ($n channel)"
+    echo "✔ WIF: đọc được site $FIREBASE_SITE – channel: $(echo $names)"
     exit 0 ;;
   --target)
     cd sdk
