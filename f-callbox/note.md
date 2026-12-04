@@ -65,3 +65,24 @@ git archive ce995ec f-callbox/src/customCallbox f-callbox/src/customCrmFunction 
 
 > **Trước khi dọn lịch sử git** (xoá dữ liệu khách hàng khỏi history), phải lưu bản `git archive` ở trên vào nơi
 > riêng tư (vd. `1config` của m-integrate-service) để không mất mã nguồn cần chuyển.
+
+## Việc còn lại – ghi lần cuối (tạm dừng f-callbox, ưu tiên `sdk/call`)
+
+1. **Chưa deploy bản 1.1.0 này cho khách hàng Salesforce (20 integrator), Hubspot, Nhanh.vn v1** cho tới khi phần
+   tuỳ biến của họ đã chuyển sang m-integrate-service / 1static (mục "Ảnh hưởng cần xử lý tiếp" ở trên).
+2. **SDK gọi điện:** f-callbox vẫn dùng npm `@devops_gcalls/gcalls-web-sdk` 1.1.38 (bắt buộc CouchDB qua
+   `databaseConfigurations`). SDK mới nằm ở `sdk/call`, nạp qua CDN `https://sdk.gcalls.co/call/<version>/sdk-callpack.js`.
+   API mới trung tính, **không tương thích 1.x**, nên khi chuyển cần:
+   - `new Calllog({configuration, eventHandlers, databaseConfigurations})` → `new Callpack({ sip: { uri, password, sockets }, storage })`;
+     `register()` → `start()`, `terminate()` → `hangup()`, `muteCalls()` → `mute()`.
+   - Header SIP riêng (`X-G-UID`, `X-G-Email`, `X-Integrator-ID`, `X-Region-Code`, `X-Hotline-Callout`) → `sip.extraHeaders`
+     / `call(target, { extraHeaders })`.
+   - Đọc `uuid`, `recordings_url`, `hotline`, `press` từ tin nhắn SIP (1.x ghi vào localStorage) → `calllog.captureHeaders`;
+     đổi host bản ghi âm (`recordHost`) làm ở f-callbox, SDK không còn làm.
+   - Webhook `apiHook` (modules) → nghe sự kiện `calllog` / `ended` / `failed` rồi tự gọi.
+   - `saveLog` / `enablePouchDbLog` → `storage: { type: 'pouchdb', remote }` (giữ CouchDB) hoặc `{ type: 'firestore' }`, hoặc `null`.
+3. **Firestore:** cần Firebase web app config và endpoint backend (vd. m-mobile-service) đổi token Keycloak sang
+   Firebase custom token có claim tenant; mẫu rules: `sdk/call/firestore.rules`.
+4. **Bỏ CouchDB / mobile.gcalls.co khỏi đường ghi call log:** m-raws-service (COUCHDB_URL / COUCHDB_WAITING), clickToCall và
+   logstash vẫn đọc CouchDB – phải chuyển cùng lúc với việc PBX ghi call log thẳng vào MongoDB.
+5. Xác nhận "box.gcalls.co" có phải callbox.gcalls.co không (trang sẽ nạp SDK qua CDN).
