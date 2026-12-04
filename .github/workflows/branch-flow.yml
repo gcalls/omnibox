@@ -69,8 +69,14 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if git diff --quiet "$BASE" "$HEAD" -- sdk; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: SDK (sdk-call)
+      - name: SDK đã phát hành?
+        id: sdkstate
         if: steps.sdk.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash sdk/scripts/ci-release-state.sh
+      - name: SDK (sdk-call)
+        if: steps.sdk.outputs.changed == 'true' && steps.sdkstate.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash sdk/scripts/ci-find-build.sh --artifact
