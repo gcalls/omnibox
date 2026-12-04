@@ -101,6 +101,19 @@ if (latest) {
     .forEach((f) => fs.copyFileSync(path.join(from, f), path.join(call, f)));
 }
 copyDir(path.join(dir, 'site'), call);
+// Cache-busting: the pages load assets/*.js|css and the latest sdk-callpack.js with ?v=<latest>, so a new release
+// is never mixed with files still cached by the browser or a CDN (Cloudflare) from the previous one.
+const stamp = latest || 'dev';
+fs.readdirSync(call)
+  .filter((f) => f.endsWith('.html'))
+  .forEach((f) => {
+    const file = path.join(call, f);
+    const html = fs.readFileSync(file, 'utf8').replace(
+      /((?:src|href)=")((?:assets\/[^"?]+\.(?:js|css))|sdk-callpack\.js)"/g,
+      (m, attr, url) => `${attr}${url}?v=${stamp}"`,
+    );
+    fs.writeFileSync(file, html);
+  });
 const rootSite = path.resolve(dir, '../site');
 if (fs.existsSync(rootSite)) copyDir(rootSite, out);
 

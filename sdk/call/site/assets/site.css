@@ -110,3 +110,29 @@ footer { padding: 30px 0 50px; color: var(--muted); font-size: 13px; border-top:
 .log .ok { color: #86efac; }
 .callinfo { font-size: 14px; margin: 8px 0; min-height: 22px; }
 .hidden { display: none !important; }
+
+/* ---------- popup cuộc gọi (demo) ---------- */
+.small { font-size: 13px; }
+.callcard { position: fixed; right: 24px; bottom: 24px; width: 300px; z-index: 50; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 20px; padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.45); animation: cc-in .18s ease-out; }
+@keyframes cc-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.cc-head { display: flex; gap: 14px; align-items: center; }
+.cc-avatar { position: relative; width: 52px; height: 52px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: var(--panel-2); border: 1px solid var(--line); font-size: 22px; }
+.callcard[data-state="incoming"] .cc-avatar::before, .callcard[data-state="outgoing"] .cc-avatar::before {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent-2); animation: cc-ring 1.2s ease-out infinite; }
+@keyframes cc-ring { from { transform: scale(.85); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+.cc-title { color: var(--muted); font-size: 13px; }
+.cc-number { font-size: 20px; font-weight: 600; letter-spacing: .3px; word-break: break-all; }
+.cc-timer { font-family: var(--mono); color: var(--accent-2); font-size: 13px; min-height: 17px; }
+.cc-actions { display: flex; gap: 8px; margin: 16px 0 6px; }
+.cc-actions .btn { flex: 1; justify-content: center; padding: 8px 6px; font-size: 13px; }
+.callcard:not([data-state="incall"]) .cc-actions { display: none; }
+.cc-main { display: flex; justify-content: center; gap: 36px; margin-top: 12px; }
+.cc-round { width: 58px; height: 58px; border-radius: 50%; border: 0; cursor: pointer; font-size: 24px; color: #fff; display: grid; place-items: center; }
+.cc-round.green { background: var(--accent-2); color: #04140a; animation: cc-shake 1s ease-in-out infinite; }
+.cc-round.red { background: var(--danger); }
+.cc-round.red { transform: rotate(135deg); }
+.cc-round:disabled { opacity: .45; cursor: not-allowed; }
+@keyframes cc-shake { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
+@media (max-width: 560px) { .callcard { left: 12px; right: 12px; bottom: 12px; width: auto; } }
