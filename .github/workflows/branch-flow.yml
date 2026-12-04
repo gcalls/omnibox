@@ -1,8 +1,9 @@
 # =====================================================================================
 #  Luồng nhánh: dev ──PR──► test ──PR──► main. Không commit trực tiếp vào test / main.
 #    - PR vào test chỉ được mở từ dev; PR vào main chỉ được mở từ test.
-#    - PR dev → test: mỗi nền tảng có thay đổi phải có bản build thành công trên dev khớp mã nguồn
-#      (scripts/ci-find-build.sh) – khi merge, khâu test dùng lại chính bản build đó.
+#    - PR dev → test: mỗi nền tảng / SDK có thay đổi phải có bản build thành công trên dev khớp mã nguồn
+#      (shell-mobile/scripts/ci-find-build.sh, sdk/scripts/ci-find-build.sh) – khi merge, khâu test dùng lại chính bản build đó.
+#  dev cũng chỉ nhận PR (ruleset "dev: chỉ nhận PR").
 #  Bật trong ruleset của test và main (Settings → Rules → Rulesets): "Require a pull request before merging",
 #  "Require status checks to pass" với check "Nhánh nguồn hợp lệ" (+ "Bản build dev sẵn sàng" cho test),
 #  chặn push trực tiếp / force push / xoá nhánh.
@@ -61,3 +62,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash shell-mobile/scripts/ci-find-build.sh ios --artifact
+      - name: SDK thay đổi so với test
+        id: sdk
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet "$BASE" "$HEAD" -- sdk; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: SDK (sdk-call)
+        if: steps.sdk.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash sdk/scripts/ci-find-build.sh --artifact

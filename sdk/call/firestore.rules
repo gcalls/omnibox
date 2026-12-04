@@ -1,0 +1,16 @@
+rules_version = '2';
+// Example Security Rules for the sdk-callpack Firestore storage:
+//   storage: { type: 'firestore', collection: `tenants/${tenantId}/calllogs`, getCustomToken }
+// Assumes your backend signs users in with a Firebase custom token carrying a `tenantId` claim.
+// Each tenant reads / writes only its own call logs; nobody can delete them from the browser.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tenants/{tenantId}/calllogs/{calllogId} {
+      allow read: if request.auth != null && request.auth.token.tenantId == tenantId;
+      allow create, update: if request.auth != null
+        && request.auth.token.tenantId == tenantId
+        && request.resource.data._id == calllogId;
+      allow delete: if false;
+    }
+  }
+}

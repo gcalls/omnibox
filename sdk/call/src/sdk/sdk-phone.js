@@ -1,0 +1,395 @@
+import Emitter from './sdk-emitter.js';
+import { requireLib, loadScript, LIBRARIES } from './sdk-loader.js';
+import { STATUS, statusFromCause, captureHeaders, createCallState, buildRecord } from './sdk-calllog.js';
+import { storages, resolveStorage } from './sdk-storage.js';
+
+const DEFAULT_ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302'] }];
+
+const UA_EVENTS = ['connecting', 'connected', 'disconnected', 'registered', 'unregistered', 'registrationFailed'];
+const SESSION_EVENTS = ['progress', 'accepted', 'confirmed', 'hold', 'unhold', 'muted', 'unmuted', 'newDTMF', 'refer'];
+
+const defaults = () => ({
+  sip: null,
+  media: { audio: true, video: false },
+  storage: null,
+  calllog: { autoSave: true, captureHeaders: [], extra: null },
+  audio: 'auto',
+  libs: null,
+  baseUrl: '',
+  debug: false,
+});
+
+/**
+ * Callpack – one SIP phone line in the browser.
+ *
+ *   const phone = new Callpack({
+ *     sip: {
+ *       uri: 'sip:101@pbx.example.com',
+ *       password: '…',
+ *       sockets: ['wss://pbx.example.com:7443'],
+ *       displayName, authorizationUser,      // optional
+ *       register: true,                      // REGISTER on start (default true)
+ *       extraHeaders: ['X-Foo: bar'],        // added to every outgoing call
+ *       iceServers: [{ urls: 'stun:…' }],
+ *       ua: {},                              // extra JsSIP UA configuration (overrides)
+ *     },
+ *     media: { audio: true, video: false },
+ *     storage: null | { type: 'pouchdb' | 'firestore', … } | adapter,
+ *     calllog: { autoSave: true, captureHeaders: ['X-Record-Id'], extra: { agent: 'a1' } },
+ *     audio: 'auto' | HTMLAudioElement | false, // where the remote audio is played
+ *     libs: { JsSIP, PouchDB, firebase },      // optional, for bundlers
+ *     baseUrl: '',                             // optional, folder of jssip.js / pouchdb.js / firestore.js
+ *     debug: false,
+ *   });
+ *   phone.on('incoming', (session) => phone.answer());
+ *   await phone.start();
+ *   phone.call('0900000000');
+ *
+ * Events: connecting, connected, disconnected, registered, unregistered, registrationFailed,
+ *   incoming, outgoing, progress, accepted, confirmed, ended, failed, hold, unhold, muted, unmuted, newDTMF,
+ *   refer, track, message, calllog (record), storage ({ type: 'ready' | 'error', … }), error.
+ */
+export default class Callpack extends Emitter {
+  constructor(options = {}) {
+    super();
+    this.options = defaults();
+    this.ua = null;
+    this.session = null;
+    this.storage = null;
+    this._storagePromise = null;
+    this._audio = null;
+    this.configure(options);
+  }
+
+  /** Change options. SIP changes take effect on the next start(). */
+  configure(options = {}) {
+    ['sip', 'media', 'audio', 'libs', 'baseUrl', 'debug'].forEach((key) => {
+      if (options[key] !== undefined) this.options[key] = options[key];
+    });
+    if (options.calllog) this.options.calllog = { ...this.options.calllog, ...options.calllog };
+    if (options.storage !== undefined) this.setStorage(options.storage);
+    return this;
+  }
+
+  // ------------------------------------------------------------------ SIP line
+
+  /** Load JsSIP, connect the WebSocket and REGISTER. Storage connects in the background. */
+  async start() {
+    const sip = this.options.sip;
+    if (!sip || !sip.uri || !sip.sockets || ![].concat(sip.sockets).length) {
+      throw new TypeError('options.sip.uri and options.sip.sockets are required');
+    }
+    if (this.ua) this.stop();
+    this._ensureStorage();
+
+    const JsSIP = await this._lib('JsSIP');
+    const config = {
+      sockets: [].concat(sip.sockets).map((s) => (typeof s === 'string' ? new JsSIP.WebSocketInterface(s) : s)),
+      uri: sip.uri,
+      password: sip.password,
+      display_name: sip.displayName,
+      authorization_user: sip.authorizationUser,
+      register: sip.register !== false,
+      register_expires: sip.registerExpires,
+      session_timers: false,
+      ...(sip.ua || {}),
+    };
+    Object.keys(config).forEach((key) => config[key] === undefined && delete config[key]);
+
+    const ua = new JsSIP.UA(config);
+    UA_EVENTS.forEach((event) => ua.on(event, (e) => this.emit(event, e)));
+    ua.on('newRTCSession', (e) => this._onSession(e));
+    ua.on('newMessage', (e) => this.emit('message', e));
+    this.ua = ua;
+    ua.start();
+    return this;
+  }
+
+  /** Hang up, unregister and close the WebSocket. */
+  stop() {
+    const ua = this.ua;
+    this.ua = null;
+    this.session = null;
+    if (ua) {
+      try {
+        ua.stop();
+      } catch (error) {
+        this._log('stop failed', error);
+      }
+    }
+    return this;
+  }
+
+  register() {
+    this._ua().register();
+  }
+
+  unregister(options) {
+    this._ua().unregister(options);
+  }
+
+  isConnected() {
+    return !!this.ua && this.ua.isConnected();
+  }
+
+  isRegistered() {
+    return !!this.ua && this.ua.isRegistered();
+  }
+
+  getUA() {
+    return this.ua;
+  }
+
+  getSession() {
+    return this.session;
+  }
+
+  // ------------------------------------------------------------------ calls
+
+  /** Call a number or SIP URI. Options: { media, extraHeaders, pcConfig }. */
+  call(target, options = {}) {
+    const ua = this._ua();
+    if (this.session) throw new Error('another call is in progress');
+    const sip = this.options.sip || {};
+    return ua.call(String(target), {
+      mediaConstraints: options.media || this.options.media,
+      extraHeaders: [].concat(sip.extraHeaders || [], options.extraHeaders || []),
+      pcConfig: { iceServers: sip.iceServers || DEFAULT_ICE_SERVERS, ...(options.pcConfig || {}) },
+    });
+  }
+
+  /** Answer the ringing incoming call. Options: { media, extraHeaders, pcConfig }. */
+  answer(options = {}) {
+    const session = this.session;
+    if (!session || session.direction !== 'incoming') throw new Error('no incoming call to answer');
+    const sip = this.options.sip || {};
+    session.answer({
+      mediaConstraints: options.media || this.options.media,
+      extraHeaders: options.extraHeaders || [],
+      pcConfig: { iceServers: sip.iceServers || DEFAULT_ICE_SERVERS, ...(options.pcConfig || {}) },
+    });
+  }
+
+  /** Reject the ringing incoming call (486 Busy Here by default). */
+  reject(statusCode = 486, reasonPhrase) {
+    if (this.session) this.session.terminate({ status_code: statusCode, reason_phrase: reasonPhrase });
+  }
+
+  /** End the current call, whatever its state. */
+  hangup(options) {
+    if (this.session) this.session.terminate(options);
+  }
+
+  hold() {
+    return !!this.session && this.session.hold();
+  }
+
+  unhold() {
+    return !!this.session && this.session.unhold();
+  }
+
+  /** Mute / unmute the microphone. */
+  mute() {
+    if (this.session) this.session.mute({ audio: true });
+  }
+
+  unmute() {
+    if (this.session) this.session.unmute({ audio: true });
+  }
+
+  isMuted() {
+    return !!this.session && !!this.session.isMuted().audio;
+  }
+
+  sendDTMF(tones, options) {
+    if (this.session) this.session.sendDTMF(String(tones), options);
+  }
+
+  /** Blind transfer (SIP REFER). */
+  transfer(target, options) {
+    if (!this.session) return false;
+    this.session.refer(String(target), options);
+    return true;
+  }
+
+  // ------------------------------------------------------------------ call log storage
+
+  /** Set, replace or remove (null) the call log storage. Throws on invalid configuration. */
+  setStorage(spec) {
+    if (this.storage && typeof this.storage.close === 'function') {
+      try {
+        this.storage.close();
+      } catch (error) {
+        this._log('storage close failed', error);
+      }
+    }
+    this.storage = resolveStorage(spec, {
+      requireLib: (name) => this._lib(name),
+      log: (...args) => this._log(...args),
+    });
+    this.options.storage = spec || null;
+    this._storagePromise = null;
+    if (this.ua && this.storage) this._ensureStorage();
+    return this.storage;
+  }
+
+  getStorage() {
+    return this.storage;
+  }
+
+  /** Save a record (normally done automatically when a call finishes). Resolves null without storage. */
+  async saveCalllog(record) {
+    const storage = await this._ensureStorage();
+    return storage ? storage.save(record) : null;
+  }
+
+  async getCalllog(id) {
+    const storage = await this._ensureStorage();
+    return storage && storage.get ? storage.get(id) : null;
+  }
+
+  /** Newest first. */
+  async listCalllogs(options) {
+    const storage = await this._ensureStorage();
+    return storage && storage.list ? storage.list(options) : [];
+  }
+
+  /** Mango-style selector, e.g. { direction: 'incoming', status: 'missed' }. */
+  async findCalllogs(selector) {
+    const storage = await this._ensureStorage();
+    return storage && storage.find ? storage.find(selector) : [];
+  }
+
+  /** stop() + close storage + remove all handlers. */
+  destroy() {
+    this.stop();
+    this.setStorage(null);
+    this.off();
+  }
+
+  // ------------------------------------------------------------------ internals
+
+  _ua() {
+    if (!this.ua) throw new Error('not started: call start() first');
+    return this.ua;
+  }
+
+  _lib(name) {
+    return requireLib(name, { libs: this.options.libs, baseUrl: this.options.baseUrl });
+  }
+
+  _log(...args) {
+    if (this.options.debug) console.log('[callpack]', ...args);
+  }
+
+  /** Connect the storage once; a failure is reported (storage event) and never breaks calling. */
+  _ensureStorage() {
+    if (!this.storage) return Promise.resolve(null);
+    if (!this._storagePromise) {
+      const storage = this.storage;
+      this._storagePromise = Promise.resolve()
+        .then(() => storage.connect())
+        .then(
+          () => {
+            this.emit('storage', { type: 'ready', name: storage.name });
+            return storage;
+          },
+          (error) => {
+            this._log('storage connect failed', error);
+            this.emit('storage', { type: 'error', name: storage.name, error });
+            return null;
+          },
+        );
+    }
+    return this._storagePromise;
+  }
+
+  _onSession(e) {
+    const session = e.session;
+    const state = createCallState(session, e.request);
+    const names = this.options.calllog.captureHeaders;
+    if (e.originator === 'remote') captureHeaders(e.request, names, state.headers);
+
+    // One call at a time: a second incoming call is answered 486 and logged as missed
+    if (this.session) {
+      state.busy = true;
+      session.on('failed', (ev) => this._finish(session, state, ev, false));
+      session.terminate({ status_code: 486, reason_phrase: 'Busy Here' });
+      return;
+    }
+    this.session = session;
+
+    SESSION_EVENTS.forEach((event) =>
+      session.on(event, (ev) => {
+        if (event === 'accepted' && !state.answer) state.answer = Date.now();
+        if ((event === 'progress' || event === 'accepted') && ev && ev.response) {
+          captureHeaders(ev.response, names, state.headers);
+        }
+        this.emit(event, ev, session);
+      }),
+    );
+    session.on('confirmed', () => {
+      if (!state.answer) state.answer = Date.now();
+    });
+    session.on('ended', (ev) => {
+      this.emit('ended', ev, session);
+      this._finish(session, state, ev, true);
+    });
+    session.on('failed', (ev) => {
+      this.emit('failed', ev, session);
+      this._finish(session, state, ev, false);
+    });
+
+    const watch = (pc) => pc && pc.addEventListener && pc.addEventListener('track', (ev) => this._onTrack(ev, session));
+    if (session.connection) watch(session.connection);
+    else session.on('peerconnection', (data) => watch(data.peerconnection));
+
+    this.emit(session.direction === 'incoming' ? 'incoming' : 'outgoing', session, e.request);
+  }
+
+  _onTrack(ev, session) {
+    this.emit('track', ev, session);
+    const option = this.options.audio;
+    if (option === false || typeof document === 'undefined' || !ev.streams || !ev.streams[0]) return;
+    let el = option;
+    if (!el || option === 'auto') el = this._audio || (this._audio = document.createElement('audio'));
+    el.autoplay = true;
+    el.srcObject = ev.streams[0];
+    const playing = el.play && el.play();
+    if (playing && playing.catch) playing.catch((error) => this._log('remote audio play failed', error));
+  }
+
+  _finish(session, state, ev, answered) {
+    if (state.done) return null;
+    state.done = true;
+    if (this.session === session) this.session = null;
+    if (ev && ev.originator === 'remote' && ev.message) {
+      captureHeaders(ev.message, this.options.calllog.captureHeaders, state.headers);
+    }
+    const cause = (ev && ev.cause) || '';
+    let status = statusFromCause(cause, state.direction);
+    if (answered) status = STATUS.ANSWERED;
+    if (state.busy) status = STATUS.MISSED;
+    const record = buildRecord(
+      state,
+      { end: Date.now(), status, cause: answered ? '' : cause, originator: (ev && ev.originator) || '' },
+      this.options.calllog.extra,
+    );
+    this.emit('calllog', record);
+    if (this.options.calllog.autoSave && this.storage) {
+      this.saveCalllog(record).catch((error) => {
+        this._log('save call log failed', error);
+        this.emit('storage', { type: 'error', name: this.storage && this.storage.name, error, record });
+      });
+    }
+    return record;
+  }
+}
+
+Callpack.version = typeof __SDK_VERSION__ !== 'undefined' ? __SDK_VERSION__ : 'dev';
+Callpack.STATUS = STATUS;
+/** Storage factories by type; add your own: Callpack.storages.mydb = (config, context) => adapter. */
+Callpack.storages = storages;
+/** Third-party libraries the SDK can load: JsSIP, PouchDB, firebase. */
+Callpack.libraries = LIBRARIES;
+Callpack.loadScript = loadScript;

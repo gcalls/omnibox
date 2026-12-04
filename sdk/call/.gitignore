@@ -1,0 +1,33 @@
+# sdk/call – public package. Never commit secrets, credentials, build output or IDE/OS files.
+
+# Build output (npm run build / pack) – published by CI, not committed
+node_modules/
+dist/
+release/
+coverage/
+
+# Secrets, keys, certificates & tokens – in any directory
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.p12
+*.p8
+*service-account*.json
+*-key.json
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+tmp/
+*.tmp
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
