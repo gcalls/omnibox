@@ -9,6 +9,8 @@ Each released version is available at `https://sdk.gcalls.co/call/<version>/sdk-
 ### Added
 - `webhook` option: POST each call log record as JSON to your URL (`'https://…'` or `{ url, headers, method, body }`),
   with a `webhook` event (`sent` / `error`). The endpoint must allow CORS for your page.
+- Slack incoming webhooks: `https://hooks.slack.com/…` URLs (or `format: 'slack'`) get a one-line message
+  (direction, number, status, talk time) sent as a no-cors form post, since Slack does not answer CORS.
 - `isCalllogEnabled()`.
 - Live demo: call popup (calling / incoming / in call) with answer, hang up, mute, hold and transfer, and a call timer;
   Webhook URL field.
