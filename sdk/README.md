@@ -51,33 +51,41 @@ Ra phiên bản mới:
 
 Preview đã hết hạn trước khi merge `main` thì làm lại bước `dev → test`. Nếu artifact cũng đã bị xoá, chạy lại workflow `sdk` trên `dev` trước.
 
-## Cấu hình một lần
+## Cấu hình
 
-**Firebase**
-- Chọn hoặc tạo project, rồi Hosting → *Add another site*, vd. `gcalls-sdk`.
-- Tạo service account có vai trò **Firebase Hosting Admin** và **API Keys Viewer**, tải file JSON.
+**Bí mật**: GitHub chỉ có **một** secret `ONECONFIG_GPG_PASSPHRASE` (dùng chung cả monorepo). Mọi cấu hình CI của SDK nằm trong
+`sdk/1config.tar.gpg` (mã hoá AES256), giải mã ở `scripts/ci-firebase-auth.sh` – không dùng biến / secret GitHub nào khác.
 
-**GitHub** (Settings → Secrets and variables → Actions)
+```
+1config/
+  firebase.env                    FIREBASE_PROJECT=omnibox-515602
+                                  FIREBASE_SITE=omnibox-sdk
+                                  PUBLIC_URL=https://sdk.gcalls.co
+  firebase-service-account.json   play-publisher@omnibox-515602 – service account DUY NHẤT của project Omnibox
+                                  (Google Play publisher + Firebase Hosting Admin + API Keys Viewer;
+                                  cùng key với shell-mobile/1config/android/play-service-account.json)
+```
 
-| Loại | Tên | Giá trị |
-| --- | --- | --- |
-| Variable | `SDK_FIREBASE_PROJECT` | project id |
-| Variable | `SDK_FIREBASE_SITE` | site id (vd. `gcalls-sdk`) |
-| Variable | `SDK_PUBLIC_URL` | (tuỳ chọn) `https://sdk.gcalls.co` |
-| Secret | `FIREBASE_SERVICE_ACCOUNT_SDK` | nội dung file JSON service account |
+Sửa cấu hình (từ thư mục `sdk/`):
 
-Không cần `1config`: mọi thứ CI dùng nằm trong GitHub Actions. File JSON service account không đưa vào repo.
+```bash
+gpg -d 1config.tar.gpg | tar -xz                     # giải mã → 1config/ (đã có trong .gitignore)
+# … sửa file trong 1config/ …
+tar -czf - 1config | gpg --symmetric --cipher-algo AES256 -o 1config.tar.gpg && rm -rf 1config
+```
 
-**Tên miền**: Firebase Console → Hosting → site → *Add custom domain* → `sdk.gcalls.co`. Tạo đúng các bản ghi
-Firebase hiển thị (DNS của gcalls.co nằm ở Cloudflare):
+**Firebase**: project `omnibox-515602`, Hosting site `omnibox-sdk` (`omnibox-sdk.web.app`), custom domain `sdk.gcalls.co`.
 
-| Loại | Tên | Giá trị | Proxy |
-| --- | --- | --- | --- |
-| A | `sdk` | `199.36.158.100` | **DNS only** (mây xám) |
-| TXT | `sdk` | `hosting-site=<SDK_FIREBASE_SITE>` | – |
-| CNAME hoặc TXT `_acme-challenge.sdk` | (nếu Firebase yêu cầu) | giá trị Firebase cung cấp | DNS only |
+**DNS** (Cloudflare, zone gcalls.co) – Firebase Hosting, Advanced setup; comment theo quy ước `<người tạo> - <mô tả>`:
 
-Bật proxy Cloudflare (mây cam) sẽ làm Firebase không cấp được chứng chỉ SSL. Chứng chỉ thường có sau vài phút đến 24 giờ.
+| Loại | Tên | Giá trị | Proxy | Comment |
+| --- | --- | --- | --- | --- |
+| A | `sdk` | `199.36.158.100` | **Proxied** (mây cam) | `phucpt - firebase host omnibox-sdk` |
+| TXT | `sdk` | `hosting-site=omnibox-sdk` | – | `phucpt - firebase host omnibox-sdk` |
+| TXT | `_acme-challenge.sdk` | giá trị Firebase hiển thị (nếu yêu cầu) | – | `phucpt - firebase host omnibox-sdk` |
+
+Bản ghi A đi qua proxy Cloudflare nên Firebase không tự xác minh được qua IP: chứng chỉ SSL cấp qua bản ghi
+`_acme-challenge` (DNS-01). Chế độ SSL/TLS của zone phải là **Full** hoặc **Full (strict)**, tránh vòng lặp chuyển hướng.
 
 ## Chạy thử tại máy
 

@@ -6,3 +6,4 @@
 /.firebaserc
 firebase-debug.log*
 *service-account*.json
+/1config/

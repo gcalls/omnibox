@@ -14,11 +14,9 @@
 #  Phiên bản = "version" trong sdk/call/package.json; CHANGELOG.md phải có mục "## [<version>]".
 #  Phiên bản đã có Release → dev báo lỗi ngay: tăng version trước khi merge.
 #
-#  Cấu hình (Settings → Secrets and variables → Actions):
-#    vars.SDK_FIREBASE_PROJECT   project id Firebase
-#    vars.SDK_FIREBASE_SITE      hosting site id (vd. gcalls-sdk) – gắn custom domain sdk.gcalls.co
-#    vars.SDK_PUBLIC_URL         (tuỳ chọn) mặc định https://sdk.gcalls.co
-#    secrets.FIREBASE_SERVICE_ACCOUNT_SDK   JSON service account: Firebase Hosting Admin + API Keys Viewer
+#  Cấu hình: sdk/1config.tar.gpg (firebase.env: FIREBASE_PROJECT, FIREBASE_SITE, PUBLIC_URL;
+#    firebase-service-account.json: Firebase Hosting Admin + API Keys Viewer) – giải mã bằng secret DUY NHẤT của repo
+#    ONECONFIG_GPG_PASSPHRASE (sdk/scripts/ci-firebase-auth.sh). Không dùng biến / secret GitHub nào khác.
 # =====================================================================================
 name: sdk
 
@@ -40,9 +38,7 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
-  FIREBASE_PROJECT: ${{ vars.SDK_FIREBASE_PROJECT }}
-  FIREBASE_SITE: ${{ vars.SDK_FIREBASE_SITE }}
-  PUBLIC_URL: ${{ vars.SDK_PUBLIC_URL || 'https://sdk.gcalls.co' }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
   FIREBASE_TOOLS: firebase-tools@15
 
 jobs:
@@ -106,9 +102,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Cấu hình Firebase
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SDK }}
+      - name: Cấu hình Firebase (sdk/1config.tar.gpg)
         run: bash sdk/scripts/ci-firebase-auth.sh
       - name: Tìm bản build trên dev
         id: find
@@ -169,9 +163,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Cấu hình Firebase
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SDK }}
+      - name: Cấu hình Firebase (sdk/1config.tar.gpg)
         run: bash sdk/scripts/ci-firebase-auth.sh
       - name: Preview "test" khớp mã nguồn main
         id: preview
