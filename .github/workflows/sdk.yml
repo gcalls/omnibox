@@ -12,11 +12,14 @@
 #                   hosting:clone test → live (production) → GitHub Release sdk-call-v<version> kèm zip.
 #
 #  Phiên bản = "version" trong sdk/call/package.json; CHANGELOG.md phải có mục "## [<version>]".
-#  Phiên bản đã có Release → dev báo lỗi ngay: tăng version trước khi merge.
+#  Phiên bản đã có Release (sdk/scripts/ci-release-state.sh):
+#    - sdk/call không đổi (chỉ đổi CI / cấu hình) → mọi job bỏ qua build / deploy và vẫn xanh;
+#    - sdk/call đã đổi → dev báo lỗi ngay: tăng version trước khi merge.
 #
-#  Cấu hình: sdk/1config.tar.gpg (firebase.env: FIREBASE_PROJECT, FIREBASE_SITE, PUBLIC_URL;
-#    firebase-service-account.json: Firebase Hosting Admin + API Keys Viewer) – giải mã bằng secret DUY NHẤT của repo
-#    ONECONFIG_GPG_PASSPHRASE (sdk/scripts/ci-firebase-auth.sh). Không dùng biến / secret GitHub nào khác.
+#  Cấu hình: sdk/1config.tar.gpg (firebase.env: FIREBASE_PROJECT, FIREBASE_SITE, PUBLIC_URL, WIF_PROVIDER, WIF_SERVICE_ACCOUNT)
+#    – giải mã bằng secret DUY NHẤT của repo ONECONFIG_GPG_PASSPHRASE (sdk/scripts/ci-firebase-auth.sh).
+#  Đăng nhập Google: Workload Identity Federation (OIDC của GitHub, KHÔNG có khoá service account) –
+#    mượn quyền play-publisher@omnibox-515602 (Firebase Hosting Admin + API Keys Viewer).
 # =====================================================================================
 name: sdk
 
@@ -58,29 +61,37 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: sdk/call/package-lock.json
-      - name: Phiên bản chưa phát hành + có CHANGELOG
+      - name: Đã phát hành?
+        id: state
+        working-directory: .
+        run: bash sdk/scripts/ci-release-state.sh
+      - name: Có CHANGELOG
+        if: steps.state.outputs.skip != 'true'
         run: |
-          v="$(node -p "require('./package.json').version")"
-          if gh release view "sdk-call-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::sdk-call $v đã phát hành – tăng version trong sdk/call/package.json và thêm mục CHANGELOG"; exit 1
-          fi
+          v="${{ steps.state.outputs.version }}"
           grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md thiếu mục \"## [$v]\""; exit 1; }
           echo "SDK_VERSION=$v" >> "$GITHUB_ENV"
           echo "SDK_TREE=$(git rev-parse HEAD:sdk)" >> "$GITHUB_ENV"
-      - run: npm ci --no-audit --no-fund
+      - if: steps.state.outputs.skip != 'true'
+        run: npm ci --no-audit --no-fund
       - name: Build (dist/)
+        if: steps.state.outputs.skip != 'true'
         run: npm run build
       - name: Test (mã nguồn + bản build)
+        if: steps.state.outputs.skip != 'true'
         run: npm test
       - name: Đóng gói sdk-call-${{ env.SDK_VERSION }}.zip
+        if: steps.state.outputs.skip != 'true'
         run: npm run pack
       - uses: actions/upload-artifact@v5
+        if: steps.state.outputs.skip != 'true'
         with:
           name: sdk-call
           path: sdk/call/release/sdk-call-*.zip
           if-no-files-found: error
           retention-days: 90
       - name: Summary
+        if: steps.state.outputs.skip != 'true'
         run: |
           {
             echo "### sdk-call $SDK_VERSION – build dev"
@@ -94,6 +105,10 @@ jobs:
     name: Preview (Firebase channel test)
     if: github.ref_name == 'test'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write      # đọc lần chạy dev, tải + xoá artifact
+      id-token: write     # OIDC → Workload Identity Federation
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -103,17 +118,34 @@ jobs:
         with:
           node-version: 22
       - name: Cấu hình Firebase (sdk/1config.tar.gpg)
+        id: cfg
         run: bash sdk/scripts/ci-firebase-auth.sh
+      - name: Đăng nhập Google (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - name: Kiểm tra quyền Firebase (chỉ đọc)
+        run: bash sdk/scripts/ci-firebase-auth.sh --check
+      - name: Đã phát hành?
+        id: state
+        run: bash sdk/scripts/ci-release-state.sh
+      - name: Gắn hosting target
+        if: steps.state.outputs.skip != 'true'
+        run: bash sdk/scripts/ci-firebase-auth.sh --target
       - name: Tìm bản build trên dev
+        if: steps.state.outputs.skip != 'true'
         id: find
         run: bash sdk/scripts/ci-find-build.sh --artifact
       - uses: actions/download-artifact@v5
+        if: steps.state.outputs.skip != 'true'
         with:
           name: sdk-call
           run-id: ${{ steps.find.outputs.run_id }}
           github-token: ${{ github.token }}
           path: sdk/call/release
       - name: Zip khớp mã nguồn + các bản đã phát hành
+        if: steps.state.outputs.skip != 'true'
         working-directory: sdk/call
         run: |
           v="$(node -p "require('./package.json').version")"
@@ -126,9 +158,11 @@ jobs:
           ls -la release
           echo "SDK_VERSION=$v" >> "$GITHUB_ENV"
       - name: Dựng site
+        if: steps.state.outputs.skip != 'true'
         working-directory: sdk/call
         run: node scripts/site.mjs --zips release --out ../public
       - name: Deploy preview (channel test, 30 ngày)
+        if: steps.state.outputs.skip != 'true'
         working-directory: sdk
         run: |
           npx -y "$FIREBASE_TOOLS" hosting:channel:deploy test --only sdk --expires 30d --project "$FIREBASE_PROJECT" --json > "$RUNNER_TEMP/deploy.json"
@@ -144,6 +178,7 @@ jobs:
             echo "- Bản build dev #${{ steps.find.outputs.run_number }} (${{ steps.find.outputs.sha }}); preview hết hạn sau 30 ngày"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Xoá artifact đã deploy
+        if: steps.state.outputs.skip != 'true'
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ steps.find.outputs.artifact_id }}"
       - name: Dọn khoá Firebase
         if: always()
@@ -158,22 +193,35 @@ jobs:
     permissions:
       contents: write     # tạo GitHub Release
       actions: read
+      id-token: write     # OIDC → Workload Identity Federation
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Cấu hình Firebase (sdk/1config.tar.gpg)
+        id: cfg
         run: bash sdk/scripts/ci-firebase-auth.sh
+      - name: Đăng nhập Google (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - name: Kiểm tra quyền Firebase (chỉ đọc)
+        run: bash sdk/scripts/ci-firebase-auth.sh --check
+      - name: Đã phát hành?
+        id: state
+        run: bash sdk/scripts/ci-release-state.sh
+      - name: Gắn hosting target
+        if: steps.state.outputs.skip != 'true'
+        run: bash sdk/scripts/ci-firebase-auth.sh --target
       - name: Preview "test" khớp mã nguồn main
+        if: steps.state.outputs.skip != 'true'
         id: preview
         working-directory: sdk
         run: |
           v="$(node -p "require('./call/package.json').version")"
           tree="$(git rev-parse HEAD:sdk)"
-          if gh release view "sdk-call-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::sdk-call $v đã phát hành"; exit 1
-          fi
           url="$(npx -y "$FIREBASE_TOOLS" hosting:channel:list --site "$FIREBASE_SITE" --project "$FIREBASE_PROJECT" --json \
                  | jq -r '.result.channels[] | select(.name | endswith("/channels/test")) | .url')"
           [ -n "$url" ] || { echo "::error::Không có preview channel test (hết hạn?) – merge lại dev → test"; exit 1; }
@@ -185,9 +233,11 @@ jobs:
           [ "$(sha256sum "$RUNNER_TEMP/sdk-call-$v.zip" | cut -d' ' -f1)" = "$want" ] || { echo "::error::sha256 zip không khớp versions.json"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Production (clone test → live)
+        if: steps.state.outputs.skip != 'true'
         working-directory: sdk
         run: npx -y "$FIREBASE_TOOLS" hosting:clone "$FIREBASE_SITE:test" "$FIREBASE_SITE:live" --project "$FIREBASE_PROJECT"
       - name: GitHub Release sdk-call-v${{ steps.preview.outputs.version }}
+        if: steps.state.outputs.skip != 'true'
         working-directory: sdk/call
         env:
           V: ${{ steps.preview.outputs.version }}
