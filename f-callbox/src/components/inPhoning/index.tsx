@@ -52,15 +52,12 @@ const InPhoning: React.FC<Props> = ({
   phoneNumber,
   onTransfer,
   handleSendDTMF,
-  userInfo,
   callButtonInfo,
   handleChangeAndroidSpeaker,
   isAndroidSpeaker,
-  direction,
   hotlineOutbound
 }) => {
   const [transfer, setTransfer] = useState(false);
-  const [tmpHotlineOutbound, setTpmHotlineOutbound] = useState('');
 
   const [keypad, setKeypad] = useState(false);
   let device = localStorage.getItem(gConst.STORAGE_DEVICE)
@@ -114,37 +111,6 @@ const InPhoning: React.FC<Props> = ({
 
   useEffect(() => {
 
-    if (direction == gConst.OUTGOING) {
-
-      // setHotlineOutbound(localStorage.getItem('hotline_outbound') || '');
-      // setHotlineOutbound('');
-
-      // Fix tmp show hotline outbound for HuyenLoc
-      if (userInfo.GcallsProxy.includes('2-huyenloc.gcalls.vn')) {
-        let phoneTmp = '0931593881';
-        let pattern = /(^(086|096|097|098|032|033|034|035|036|037|038|039)\d{7})$/;
-        if (pattern.test(phoneNumber)) {
-            phoneTmp = ['0334918279', '0337965179', '0337895179', '0335830689', '0335870689', '0335710689', '0335270689'][Math.floor(Math.random() * 7)];
-        }
-        setTpmHotlineOutbound(phoneTmp)
-      } else if (userInfo.GcallsProxy.includes('2-coderschool.gcalls.vn')) {
-        let phoneTmp = '0899172112';
-        let pattern = /(^(086|096|097|098|032|033|034|035|036|037|038|039)\d{7})$/;
-        if (pattern.test(phoneNumber)) {
-            phoneTmp = '0375500015';
-        }
-        setTpmHotlineOutbound(phoneTmp)
-      }
-    } 
-    
-    // else {
-    //   setTpmHotlineOutbound(localStorage.getItem(gConst.STORAGE_HOTLINE) || '');
-    // }
-
-  }, [direction]);
-
-  useEffect(() => {
-
     const phoning = document.getElementById('phoning');
     if (phoning) {
       if (transfer || keypad) {
@@ -194,7 +160,7 @@ const InPhoning: React.FC<Props> = ({
           <div id="hotline" className="my-0 flex justify-center">
             <span className="text-2xl w-10/12font-bold mx-auto text-center text-gray-300">
               <CallOut fill="white" width="1.4rem" height="1.4rem"/>
-              &nbsp;{tmpHotlineOutbound ? tmpHotlineOutbound : hotlineOutbound}
+              &nbsp;{hotlineOutbound}
             </span>
           </div>
           <div id="btn-fn" className="  flex justify-around items-center">
