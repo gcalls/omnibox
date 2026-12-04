@@ -202,6 +202,18 @@
       setTimeout(renderLogs, 300);
     });
     phone.on('error', (error) => log(`error – ${error.message || error}`, 'e'));
+    phone.on('media', (ev) => {
+      if (ev.type === 'request') {
+        pill('#st-mic', 'warn');
+        log('microphone – waiting for permission');
+      } else if (ev.type === 'granted') {
+        pill('#st-mic', 'on');
+        log('microphone – granted', 'ok');
+      } else {
+        pill('#st-mic', 'err');
+        log(`microphone – denied${ev.error ? ` (${ev.error.name || ev.error.message})` : ''}`, 'e');
+      }
+    });
 
     pill('#st-storage', phone.getStorage() ? 'warn' : null);
     try {
@@ -213,21 +225,39 @@
       log(error.message, 'e');
     }
     renderLogs();
+    microphone(); // still inside the Connect click: the permission prompt shows now, not when calling
   }
 
   function disconnect() {
     if (phone) phone.destroy();
     phone = null;
-    ['#st-ws', '#st-reg', '#st-storage'].forEach((id) => pill(id, null));
+    ['#st-ws', '#st-reg', '#st-storage', '#st-mic'].forEach((id) => pill(id, null));
     $('#disconnect').disabled = true;
     inCall(false);
     $('#call').disabled = true;
     log('stopped');
   }
 
-  function call() {
+  /** Ask for the microphone (browser prompt). Must run from a click so the prompt shows in this tab. */
+  async function microphone() {
+    if (!phone) return false;
+    if (phone.hasMedia()) return true;
+    $('#callinfo').textContent = I.t('demo.mic.wait');
+    try {
+      await phone.requestMedia();
+      $('#callinfo').textContent = '';
+      return true;
+    } catch (error) {
+      $('#callinfo').textContent = I.t('demo.mic.denied');
+      return false;
+    }
+  }
+
+  async function call() {
     const target = $('#target').value.trim();
     if (!phone || !target) return;
+    // Without the microphone the browser would hold the call silently: ask first, call only when granted
+    if (!(await microphone())) return;
     try {
       phone.call(target);
     } catch (error) {
@@ -256,9 +286,10 @@
   $('#disconnect').addEventListener('click', disconnect);
   $('#call').addEventListener('click', call);
   $('#target').addEventListener('keydown', (e) => e.key === 'Enter' && call());
-  $('#answer').addEventListener('click', () => {
+  $('#answer').addEventListener('click', async () => {
     ringing(false);
-    phone.answer();
+    if (await microphone()) phone.answer();
+    else phone.reject();
   });
   $('#reject').addEventListener('click', () => phone.reject());
   $('#hangup').addEventListener('click', () => phone.hangup());
