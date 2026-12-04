@@ -1,0 +1,15 @@
+rules_version = '2';
+// Mẫu Security Rules cho adapter Firestore của sdk-callpack.
+// Giả định: backend (vd. m-mobile-service) xác thực token Keycloak rồi cấp Firebase custom token có claim
+// `idCallcenter` (và `idAgent`). Mỗi callcenter chỉ đọc/ghi call log của mình; không ai xoá được log.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /callcenters/{idCallcenter}/calllogs/{calllogId} {
+      allow read: if request.auth != null && request.auth.token.idCallcenter == idCallcenter;
+      allow create, update: if request.auth != null
+        && request.auth.token.idCallcenter == idCallcenter
+        && request.resource.data._id == calllogId;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,8 +1,8 @@
 "use strict";
 import JsSIP from "jssip";
 import {milliSecondConverter, getDurarion, millisToSeconds, checkStatus, waitFor, getWssFromSocketEv} from './common/utils'
-import {PouchDB} from './db';
-import { modules } from '../src/modules/index.js'
+import { assertStorage } from './storage/index.js';
+import { modules } from './modules/index.js'
 import { gConst } from "./constants/gCons.js";
 
 class Calllog {
@@ -38,16 +38,15 @@ class Calllog {
    * @param {string} [options.eventHandlers.functions.userInfo.GcallsWebsocket] - sip websocket
    * @param {string} [options.eventHandlers.functions.userInfo.Email] - User email
    * 
-   * @param {object} [options.databaseConfigurations] - configuration to connect to remote couchdb
-   * @param {string} [options.databaseConfigurations.db] - Name of the database will be used
-   * @param {string} [options.databaseConfigurations.username] - `username` of remote couchdb
-   * @param {string} [options.databaseConfigurations.password] - `password` use to access couchdb with `username`
-   * @param {string} [options.databaseConfigurations.host] - URL to the remote couchdb server, it may be `http://localhost:5984/` if run in local
-   * 
+   * @param {object} [options.storage] - Storage adapter ghi call log (plug and play, xem src/storage/index.js):
+   *   `createFirestoreStorage(...)`, `createCouchDBStorage(...)` hoặc bỏ trống = không ghi log
+   * @param {object} [options.databaseConfigurations] - (deprecated, 1.x) cấu hình CouchDB; chỉ dùng khi chưa
+   *   có `storage` và adapter couchdb đã được nạp (`Calllog.storages.couchdb`)
+   *
    * @param {object} [options.mediaConstraints] - Option for mediaConstraints. example fields : { audio: true, video:false }
    * @param {boolean} [options.mediaConstraints.audio] - allow audio if `true`, `false` otherwise
    * @param {boolean} [options.mediaConstraints.video] - allow video if `true`, `false` otherwise
-   * 
+   *
    * @param {object} [options.socketEventHandlers] - Option for socketEventHandlers.
    * @param {(event) => void}} [options.socketEventHandlers.onMessage] - event handler websocket.onmessage
    * @param {(event) => void}} [options.socketEventHandlers.onClose] - event handler websocket.onclose
@@ -60,6 +59,7 @@ class Calllog {
       eventHandlers: null,
       mediaConstraints: null,
       databaseConfigurations: null,
+      storage: null,
       socketEventHandlers: null,
       modules: null,
     };
@@ -70,7 +70,7 @@ class Calllog {
     this.debugMode = true;
     this.ua = null;
     this.session = null;
-    this.calllogDB = PouchDB();
+    this.storage = null;
     this.resetCalllog();
     this.startAnswer = null;
     this.sipHeaders = {}
@@ -99,6 +99,9 @@ class Calllog {
     }
     if (options && options.databaseConfigurations) {
       this.setDatabaseConfigurations(options.databaseConfigurations);
+    }
+    if (options && options.storage) {
+      this.setStorage(options.storage);
     }
     if (options && options.socketEventHandlers) {
       this.setSocketEventHandlers(options.socketEventHandlers);
@@ -162,6 +165,9 @@ class Calllog {
     }
     if (options.databaseConfigurations) {
       this.setDatabaseConfigurations(options.databaseConfigurations);
+    }
+    if (options.storage) {
+      this.setStorage(options.storage);
     }
     if (options.mediaConstraints) {
       this.setMediaConstraints(options.mediaConstraints)
@@ -584,6 +590,45 @@ class Calllog {
   }
 
   /**
+   * Gắn storage adapter ghi call log (plug and play). Truyền `null` để tắt ghi log.
+   * Adapter được connect() trong register(); lỗi storage không chặn đăng ký SIP.
+   * @param {object|null} storage - vd. `Calllog.storages.firestore({...})`, `createCouchDBStorage({...})`
+   */
+  setStorage(storage) {
+    this.storage = assertStorage(storage);
+    this.options.storage = this.storage;
+    return true;
+  }
+
+  getStorage = () => this.storage;
+
+  /**
+   * Tương thích 1.x: có `databaseConfigurations` mà chưa có storage → dùng adapter couchdb nếu đã nạp.
+   */
+  _resolveStorage = () => {
+    if (this.storage || !this.options.databaseConfigurations) return this.storage;
+    const factory = Calllog.storages && Calllog.storages.couchdb;
+    if (factory) {
+      this.debugMode && console.warn("databaseConfigurations đã deprecated, hãy dùng option storage");
+      this.setStorage(factory(this.options.databaseConfigurations));
+    } else {
+      this.debugMode && console.warn("databaseConfigurations bị bỏ qua: chưa nạp adapter couchdb");
+    }
+    return this.storage;
+  }
+
+  _connectStorage = async () => {
+    const storage = this._resolveStorage();
+    if (!storage) return null;
+    try {
+      return await storage.connect();
+    } catch (error) {
+      this.debugMode && console.log(`storage ${storage.name || ''}: connect lỗi`, error);
+      return null;
+    }
+  }
+
+  /**
   * Set user agent's configuration base on the input `configuration` 
   * @param {object} [configuration] - Object contains configuration for a User Agent
   * @param {string[]} [configuration.sockets] - List of Websocket servers with its port, like `["wss://example:6969"]` 
@@ -883,14 +928,14 @@ class Calllog {
   register = async () => {
     if (
       !this.options.configuration ||
-      !this.options.databaseConfigurations ||
       !this.options.mediaConstraints ||
       !this.options.eventHandlers
     ) {
       throw new TypeError("Not enough arguments");
     }
 
-    this.calllogDB.setLocalDB(this.options.databaseConfigurations);
+    // Storage là tuỳ chọn và không chặn SIP: connect chạy nền, lỗi chỉ ghi log
+    this._storageReady = this._connectStorage();
     await this._loadUserAgentConfiguration(this.options.configuration);
     this.ua = new JsSIP.UA(this.userAgentConfiguration);
     this.setNewRTCSession();
@@ -1137,7 +1182,7 @@ class Calllog {
   }
 
   /**
-  * Insert a calllog in PouchDB with input `data`.
+  * Ghi call log qua storage adapter đang gắn (firestore / couchdb / …). Không có storage → trả về null.
   * If `data` is not specified, the current calllog in SDK will be inserted by default 
   * @param {object} [data] - Object data to update the current calllog
   * 
@@ -1145,21 +1190,27 @@ class Calllog {
   * 
   * @throws {TypeError}
   */
-  insertCalllog = async (data) => { 
+  insertCalllog = async (data) => {
+    if (!this.storage) {
+      this.debugMode && console.log("insertCalllog: chưa gắn storage, bỏ qua");
+      return null;
+    }
     try {
-        if (data) {
-          const rs = await this.calllogDB.insertCalllog(data);
-          return rs;
-        } else {
-          const rs = await this.calllogDB.insertCalllog(this.calllog);
-          return rs;
-        }
-      } 
+        if (this._storageReady) await this._storageReady;
+        return await this.storage.insertCalllog(data || this.calllog);
+      }
       catch (err) {
         this.debugMode && console.log(err);
         throw new TypeError(err);
-      }    
+      }
     }
+
+  /** Đọc call log qua storage đang gắn (null nếu không có storage). */
+  getCalllogById = async (id) => (this.storage && this.storage.getCalllog ? this.storage.getCalllog(id) : null);
+
+  /** Tìm call log theo selector kiểu Mango, vd. `{ direction: 'outgoing' }` ([] nếu không có storage). */
+  getCalllogsByIndex = async (selector) =>
+    (this.storage && this.storage.getCalllogsByIndex ? this.storage.getCalllogsByIndex(selector) : []);
 
 
   // --------------------------------------------------------------
@@ -1168,5 +1219,8 @@ class Calllog {
   }
 
 }
+
+/** Registry adapter cho bản CDN (firestore.js / couchdb.js tự đăng ký vào đây). */
+Calllog.storages = {};
 
 export default Calllog;
