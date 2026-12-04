@@ -1,0 +1,47 @@
+{
+  "name": "@gcalls/sdk-call",
+  "version": "2.0.0",
+  "description": "Browser calling SDK: SIP over WebSocket (JsSIP) + WebRTC, with optional call log storage (PouchDB / Firestore / custom).",
+  "private": true,
+  "type": "module",
+  "main": "dist/sdk-callpack.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/pack.mjs",
+    "site": "node scripts/site.mjs",
+    "serve": "npm run build && npm run pack && npm run site && npx -y http-server ../public -p 8080 -c-1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "firebase": "13.4.0",
+    "jssip": "3.14.0",
+    "pouchdb": "9.0.0",
+    "pouchdb-adapter-memory": "9.0.0",
+    "pouchdb-core": "9.0.0",
+    "pouchdb-find": "9.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "sip",
+    "webrtc",
+    "jssip",
+    "voip",
+    "softphone",
+    "pouchdb",
+    "firestore",
+    "sdk"
+  ],
+  "license": "MIT",
+  "homepage": "https://sdk.gcalls.co/call/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gcalls/omnibox.git",
+    "directory": "sdk/call"
+  }
+}

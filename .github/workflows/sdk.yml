@@ -1,0 +1,206 @@
+# =====================================================================================
+#  CI/CD sdk/ (sdk.gcalls.co, Firebase Hosting). BUILD MỘT LẦN trên dev, dùng lại tới production.
+#  Mọi thay đổi vào dev / test / main đều qua PR (ruleset); test chỉ nhận PR từ dev, main chỉ nhận PR từ test.
+#
+#    dev  ─merge─►  npm ci → build → test → pack: artifact "sdk-call" = sdk-call-<version>.zip (giữ 90 ngày, tải về được)
+#     │ PR dev → test  (branch-flow.yml: cần bản build dev khớp mã nguồn sdk/)
+#    test ─merge─►  KHÔNG build: tải artifact của lần build dev khớp cây sdk/ (sdk/scripts/ci-find-build.sh)
+#                   + các bản đã phát hành (GitHub Release sdk-call-v*) → dựng site → Firebase Hosting
+#                   channel "test" (preview, hết hạn 30 ngày) → XOÁ artifact. Link preview + zip trong Summary.
+#     │ PR test → main
+#    main ─merge─►  KHÔNG build: kiểm tra preview "test" đúng cây sdk/ của main (call/build.json) →
+#                   hosting:clone test → live (production) → GitHub Release sdk-call-v<version> kèm zip.
+#
+#  Phiên bản = "version" trong sdk/call/package.json; CHANGELOG.md phải có mục "## [<version>]".
+#  Phiên bản đã có Release → dev báo lỗi ngay: tăng version trước khi merge.
+#
+#  Cấu hình: sdk/1config.tar.gpg (firebase.env: FIREBASE_PROJECT, FIREBASE_SITE, PUBLIC_URL;
+#    firebase-service-account.json: Firebase Hosting Admin + API Keys Viewer) – giải mã bằng secret DUY NHẤT của repo
+#    ONECONFIG_GPG_PASSPHRASE (sdk/scripts/ci-firebase-auth.sh). Không dùng biến / secret GitHub nào khác.
+# =====================================================================================
+name: sdk
+
+on:
+  push:
+    branches: [dev, test, main]
+    paths:
+      - "sdk/**"
+      - ".github/workflows/sdk.yml"
+  workflow_dispatch:   # chỉ dùng trên dev: build lại (vd. artifact đã hết hạn / đã bị xoá)
+
+concurrency:
+  group: sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write          # test: đọc lần chạy dev, tải + xoá artifact
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+  FIREBASE_TOOLS: firebase-tools@15
+
+jobs:
+  # ============================== dev: build ==============================
+  build:
+    name: Build sdk-call
+    if: github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdk/call
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sdk/call/package-lock.json
+      - name: Phiên bản chưa phát hành + có CHANGELOG
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if gh release view "sdk-call-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::sdk-call $v đã phát hành – tăng version trong sdk/call/package.json và thêm mục CHANGELOG"; exit 1
+          fi
+          grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md thiếu mục \"## [$v]\""; exit 1; }
+          echo "SDK_VERSION=$v" >> "$GITHUB_ENV"
+          echo "SDK_TREE=$(git rev-parse HEAD:sdk)" >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - name: Build (dist/)
+        run: npm run build
+      - name: Test (mã nguồn + bản build)
+        run: npm test
+      - name: Đóng gói sdk-call-${{ env.SDK_VERSION }}.zip
+        run: npm run pack
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sdk-call
+          path: sdk/call/release/sdk-call-*.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Summary
+        run: |
+          {
+            echo "### sdk-call $SDK_VERSION – build dev"
+            echo "Tải zip: artifact **sdk-call** của lần chạy này (cuối trang). Cây sdk/: \`$SDK_TREE\`"
+            echo; echo "| File | KB |"; echo "| --- | ---: |"
+            for f in dist/*.js; do echo "| $(basename "$f") | $(( $(stat -c %s "$f") / 1024 )) |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================== test: preview từ artifact của dev ==============================
+  preview:
+    name: Preview (Firebase channel test)
+    if: github.ref_name == 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Cấu hình Firebase (sdk/1config.tar.gpg)
+        run: bash sdk/scripts/ci-firebase-auth.sh
+      - name: Tìm bản build trên dev
+        id: find
+        run: bash sdk/scripts/ci-find-build.sh --artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: sdk-call
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: sdk/call/release
+      - name: Zip khớp mã nguồn + các bản đã phát hành
+        working-directory: sdk/call
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          tree="$(unzip -p "release/sdk-call-$v.zip" "sdk-call-$v/build.json" | jq -r .tree)"
+          [ "$tree" = "${{ steps.find.outputs.tree }}" ] || { echo "::error::build.json trong zip ($tree) không khớp cây sdk/"; exit 1; }
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName | select(startswith("sdk-call-v"))'); do
+            [ "$tag" = "sdk-call-v$v" ] && continue
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p 'sdk-call-*.zip' -D release --skip-existing
+          done
+          ls -la release
+          echo "SDK_VERSION=$v" >> "$GITHUB_ENV"
+      - name: Dựng site
+        working-directory: sdk/call
+        run: node scripts/site.mjs --zips release --out ../public
+      - name: Deploy preview (channel test, 30 ngày)
+        working-directory: sdk
+        run: |
+          npx -y "$FIREBASE_TOOLS" hosting:channel:deploy test --only sdk --expires 30d --project "$FIREBASE_PROJECT" --json > "$RUNNER_TEMP/deploy.json"
+          url="$(jq -r '.result | to_entries[0].value.url' "$RUNNER_TEMP/deploy.json")"
+          [ -n "$url" ] && [ "$url" != null ] || { cat "$RUNNER_TEMP/deploy.json"; exit 1; }
+          curl -fsS "$url/call/build.json" | jq -e --arg t "${{ steps.find.outputs.tree }}" '.tree == $t' >/dev/null
+          {
+            echo "### sdk-call $SDK_VERSION – preview (test)"
+            echo "- Trang: $url/call/"
+            echo "- Demo: $url/call/demo.html"
+            echo "- CDN: \`$url/call/$SDK_VERSION/sdk-callpack.js\`"
+            echo "- Zip: $url/call/download/sdk-call-$SDK_VERSION.zip"
+            echo "- Bản build dev #${{ steps.find.outputs.run_number }} (${{ steps.find.outputs.sha }}); preview hết hạn sau 30 ngày"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Xoá artifact đã deploy
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ steps.find.outputs.artifact_id }}"
+      - name: Dọn khoá Firebase
+        if: always()
+        run: bash sdk/scripts/ci-firebase-auth.sh --clean
+
+  # ============================== main: đưa đúng bản preview lên production ==============================
+  release:
+    name: Production
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write     # tạo GitHub Release
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Cấu hình Firebase (sdk/1config.tar.gpg)
+        run: bash sdk/scripts/ci-firebase-auth.sh
+      - name: Preview "test" khớp mã nguồn main
+        id: preview
+        working-directory: sdk
+        run: |
+          v="$(node -p "require('./call/package.json').version")"
+          tree="$(git rev-parse HEAD:sdk)"
+          if gh release view "sdk-call-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::sdk-call $v đã phát hành"; exit 1
+          fi
+          url="$(npx -y "$FIREBASE_TOOLS" hosting:channel:list --site "$FIREBASE_SITE" --project "$FIREBASE_PROJECT" --json \
+                 | jq -r '.result.channels[] | select(.name | endswith("/channels/test")) | .url')"
+          [ -n "$url" ] || { echo "::error::Không có preview channel test (hết hạn?) – merge lại dev → test"; exit 1; }
+          curl -fsS "$url/call/build.json" -o "$RUNNER_TEMP/build.json"
+          jq -e --arg t "$tree" --arg v "$v" '.tree == $t and .version == $v' "$RUNNER_TEMP/build.json" >/dev/null \
+            || { echo "::error::Preview test ($(jq -r '.version + " " + .tree' "$RUNNER_TEMP/build.json")) không khớp main ($v $tree)"; exit 1; }
+          curl -fsS "$url/call/download/sdk-call-$v.zip" -o "$RUNNER_TEMP/sdk-call-$v.zip"
+          want="$(curl -fsS "$url/call/versions.json" | jq -r --arg v "$v" '.versions[] | select(.version == $v) | .sha256')"
+          [ "$(sha256sum "$RUNNER_TEMP/sdk-call-$v.zip" | cut -d' ' -f1)" = "$want" ] || { echo "::error::sha256 zip không khớp versions.json"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Production (clone test → live)
+        working-directory: sdk
+        run: npx -y "$FIREBASE_TOOLS" hosting:clone "$FIREBASE_SITE:test" "$FIREBASE_SITE:live" --project "$FIREBASE_PROJECT"
+      - name: GitHub Release sdk-call-v${{ steps.preview.outputs.version }}
+        working-directory: sdk/call
+        env:
+          V: ${{ steps.preview.outputs.version }}
+        run: |
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          printf '\nCDN: `%s/call/%s/sdk-callpack.js`\n' "$PUBLIC_URL" "$V" >> "$RUNNER_TEMP/notes.md"
+          gh release create "sdk-call-v$V" "$RUNNER_TEMP/sdk-call-$V.zip" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "sdk-call $V" --notes-file "$RUNNER_TEMP/notes.md"
+          {
+            echo "### sdk-call $V – production"
+            echo "- $PUBLIC_URL/call/"
+            echo "- CDN: \`$PUBLIC_URL/call/$V/sdk-callpack.js\` (latest: \`$PUBLIC_URL/call/sdk-callpack.js\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dọn khoá Firebase
+        if: always()
+        run: bash sdk/scripts/ci-firebase-auth.sh --clean
