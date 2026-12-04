@@ -22,9 +22,10 @@ case "${1:-}" in
     rm -rf "$DIR" sdk/.firebaserc
     exit 0 ;;
   --check)
-    n="$(npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json \
-         | jq -er '.result.channels | length')" \
-      || { echo "::error::Không đọc được Firebase Hosting bằng WIF – xem bước auth và quyền của service account"; exit 1; }
+    out="$(npx -y "$FT" hosting:channel:list --site "${FIREBASE_SITE:?}" --project "${FIREBASE_PROJECT:?}" --json --debug 2>"$RUNNER_TEMP/fb-check.log" || true)"
+    n="$(echo "$out" | jq -er '.result.channels | length' 2>/dev/null)" || {
+      echo "$out"; grep -iE 'error|status|denied|permission|credential|auth' "$RUNNER_TEMP/fb-check.log" | grep -viE 'token\"|bearer|ya29' | tail -n 30
+      echo "::error::Không đọc được Firebase Hosting bằng WIF – xem log ở trên (bước auth / quyền của service account)"; exit 1; }
     echo "✔ WIF: đọc được site $FIREBASE_SITE ($n channel)"
     exit 0 ;;
   --target)
