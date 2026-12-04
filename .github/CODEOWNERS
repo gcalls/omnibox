@@ -9,3 +9,6 @@
 /shell-mobile/1config.tar.gpg   @<github-username-owner>
 /shell-mobile/src/android/      @<github-username-owner>
 /shell-mobile/src/ios/          @<github-username-owner>
+
+# sdk (sdk.gcalls.co)
+/sdk/                           @<github-username-owner>

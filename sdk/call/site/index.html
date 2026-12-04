@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sdk-callpack – browser calling SDK (SIP / WebRTC)</title>
+  <meta name="description" content="Browser calling in one file: SIP over WebSocket and WebRTC with JsSIP, optional call log storage (PouchDB, Firestore, custom).">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2322c55e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><span class="dot"></span>sdk-callpack</a>
+      <nav class="links">
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#start" data-i18n="nav.start">Quick start</a>
+        <a href="#storage" data-i18n="nav.storage">Storage</a>
+        <a href="#versions" data-i18n="nav.versions">Versions</a>
+        <a href="#changelog" data-i18n="nav.changelog">Changelog</a>
+        <a href="demo.html" data-i18n="nav.demo">Live demo</a>
+        <a href="https://github.com/gcalls/omnibox/tree/main/sdk/call#readme" data-i18n="nav.docs">Docs</a>
+      </nav>
+      <select id="lang" aria-label="Language"></select>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="badges">
+        <span class="badge" id="badge-version">v–</span>
+        <span class="badge">JsSIP <span id="badge-jssip">–</span></span>
+        <span class="badge">WebRTC</span>
+        <span class="badge">MIT</span>
+      </div>
+      <h1 data-i18n="hero.title">Browser calling in one file</h1>
+      <p class="lead" data-i18n="hero.lead"></p>
+      <p class="muted" data-i18n="hero.cdn">Add it from the CDN:</p>
+      <div class="code"><button class="btn small copy" data-copy="#cdn-snippet" data-i18n="copy">Copy</button><pre id="cdn-snippet"></pre></div>
+      <div class="actions">
+        <a class="btn primary" href="demo.html" data-i18n="hero.demo">Try the live demo</a>
+        <a class="btn" id="download-latest" href="#versions" data-i18n="hero.download">Download latest</a>
+      </div>
+    </div>
+
+    <section id="features">
+      <h2 data-i18n="nav.features">Features</h2>
+      <div class="grid">
+        <div class="card"><div class="ico">📦</div><h3 data-i18n="f.one.t"></h3><p data-i18n="f.one.d"></p></div>
+        <div class="card"><div class="ico">🧩</div><h3 data-i18n="f.pure.t"></h3><p data-i18n="f.pure.d"></p></div>
+        <div class="card"><div class="ico">🗄️</div><h3 data-i18n="f.store.t"></h3><p data-i18n="f.store.d"></p></div>
+        <div class="card"><div class="ico">📞</div><h3 data-i18n="f.call.t"></h3><p data-i18n="f.call.d"></p></div>
+        <div class="card"><div class="ico">🧾</div><h3 data-i18n="f.rec.t"></h3><p data-i18n="f.rec.d"></p></div>
+        <div class="card"><div class="ico">🏷️</div><h3 data-i18n="f.ver.t"></h3><p data-i18n="f.ver.d"></p></div>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2 data-i18n="start.title">Quick start</h2>
+      <p class="sub" data-i18n="start.sub"></p>
+      <div class="code"><button class="btn small copy" data-copy="#start-snippet" data-i18n="copy">Copy</button><pre id="start-snippet"></pre></div>
+    </section>
+
+    <section id="storage">
+      <h2 data-i18n="storage.title">Call log storage</h2>
+      <p class="sub" data-i18n="storage.sub"></p>
+      <table>
+        <thead><tr><th data-i18n="storage.col.option">Option</th><th data-i18n="storage.col.where">Where records go</th><th data-i18n="storage.col.loads">Loads</th></tr></thead>
+        <tbody>
+          <tr><td><code>storage: null</code></td><td data-i18n="storage.none"></td><td>–</td></tr>
+          <tr><td><code>{ type: 'pouchdb' }</code></td><td data-i18n="storage.pouch"></td><td><code>pouchdb.js</code></td></tr>
+          <tr><td><code>{ type: 'pouchdb', remote }</code></td><td data-i18n="storage.couch"></td><td><code>pouchdb.js</code></td></tr>
+          <tr><td><code>{ type: 'firestore', firebaseConfig, collection }</code></td><td data-i18n="storage.fire"></td><td><code>firestore.js</code></td></tr>
+          <tr><td><code>{ connect(), save(record), … }</code></td><td data-i18n="storage.custom"></td><td>–</td></tr>
+        </tbody>
+      </table>
+      <div class="code" style="margin-top:16px"><pre id="storage-snippet"></pre></div>
+    </section>
+
+    <section id="versions">
+      <h2 data-i18n="versions.title">Versions</h2>
+      <p class="sub" data-i18n="versions.sub"></p>
+      <table>
+        <thead><tr><th data-i18n="versions.col.version">Version</th><th data-i18n="versions.col.date">Date</th><th data-i18n="versions.col.cdn">CDN</th><th data-i18n="versions.col.zip">Download</th></tr></thead>
+        <tbody id="versions-body"><tr><td colspan="4" class="muted" data-i18n="versions.empty"></td></tr></tbody>
+      </table>
+    </section>
+
+    <section id="changelog" class="changelog">
+      <h2 data-i18n="changelog.title">Changelog</h2>
+      <div id="changelog-body"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p data-i18n="footer.license"></p>
+      <p><a href="https://github.com/gcalls/omnibox/tree/main/sdk/call">GitHub</a> · <a href="build.json">build.json</a> · <a href="versions.json">versions.json</a></p>
+    </div>
+  </footer>
+  <div class="toast" id="toast"></div>
+
+  <script src="assets/i18n.js"></script>
+  <script src="assets/site.js"></script>
+</body>
+</html>

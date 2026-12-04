@@ -1,0 +1,293 @@
+// Live demo of sdk-callpack: everything below uses only the public API of window.Callpack.
+(function () {
+  const I = window.I18N;
+  const $ = (s) => document.querySelector(s);
+  const KEY = 'sdk.demo';
+  const FIELDS = ['ws', 'uri', 'password', 'displayName', 'authUser', 'captureHeaders', 'storageType', 'couchUrl', 'couchUser', 'couchPass', 'fireConfig', 'fireCollection'];
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let phone = null;
+  let memoryLogs = []; // records when no storage is configured
+  let ring = null;
+
+  // ---------------------------------------------------------------- UI helpers
+  function log(text, cls) {
+    const el = document.createElement('div');
+    el.className = cls || '';
+    el.innerHTML = `<span class="t">${new Date().toLocaleTimeString()}</span> ${esc(text)}`;
+    $('#log').prepend(el);
+  }
+
+  function pill(id, state) {
+    const el = $(id);
+    el.classList.remove('on', 'warn', 'err');
+    if (state) el.classList.add(state);
+  }
+
+  function inCall(active) {
+    ['#hangup', '#mute', '#hold', '#transfer'].forEach((id) => ($(id).disabled = !active));
+    $('#call').disabled = active || !phone;
+    pill('#st-call', active ? 'on' : null);
+    if (!active) {
+      $('#callinfo').textContent = '';
+      $('#mute').textContent = I.t('demo.mute');
+      $('#hold').textContent = I.t('demo.hold');
+      ringing(false);
+    }
+  }
+
+  function ringing(on) {
+    $('#answer').classList.toggle('hidden', !on);
+    $('#reject').classList.toggle('hidden', !on);
+    $('#answer').classList.toggle('ringing', on);
+    if (on && !ring) ring = startRingtone();
+    if (!on && ring) {
+      ring();
+      ring = null;
+    }
+  }
+
+  // Ringtone generated with Web Audio (no audio file)
+  function startRingtone() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(ctx.destination);
+      [440, 480].forEach((f) => {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        o.connect(gain);
+        o.start();
+      });
+      let on = false;
+      const timer = setInterval(() => {
+        on = !on;
+        gain.gain.value = on ? 0.08 : 0;
+      }, 1000);
+      return () => {
+        clearInterval(timer);
+        ctx.close();
+      };
+    } catch (e) {
+      return () => {};
+    }
+  }
+
+  function duration(s) {
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  async function renderLogs() {
+    let rows = memoryLogs;
+    if (phone && phone.getStorage()) {
+      try {
+        rows = await phone.listCalllogs({ limit: 20 });
+      } catch (e) {
+        log(`listCalllogs: ${e.message}`, 'e');
+      }
+    }
+    $('#calllogs').innerHTML = rows.length
+      ? rows
+          .map((r) => `<tr><td>${esc(new Date(r.start).toLocaleString())}</td><td>${r.direction === 'incoming' ? '↙' : '↗'} ${esc(r.direction)}</td><td>${esc(r.remote)}</td><td>${esc(r.status)}</td><td>${duration(r.duration || 0)}</td></tr>`)
+          .join('')
+      : `<tr><td colspan="5" class="muted">${esc(I.t('demo.calllogs.empty'))}</td></tr>`;
+  }
+
+  // ---------------------------------------------------------------- form
+  function values() {
+    const v = {};
+    FIELDS.forEach((f) => (v[f] = $(`#${f}`).value.trim()));
+    return v;
+  }
+
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!saved) return;
+      FIELDS.forEach((f) => saved[f] !== undefined && ($(`#${f}`).value = saved[f]));
+      $('#remember').checked = true;
+    } catch (e) {
+      localStorage.removeItem(KEY);
+    }
+  }
+
+  function storageFields() {
+    const type = $('#storageType').value;
+    $('#pouch-fields').classList.toggle('hidden', type !== 'pouchdb');
+    $('#fire-fields').classList.toggle('hidden', type !== 'firestore');
+  }
+
+  function storageOption(v) {
+    if (v.storageType === 'pouchdb') {
+      const option = { type: 'pouchdb', name: 'callpack-demo' };
+      if (v.couchUrl) option.remote = { url: v.couchUrl, username: v.couchUser || undefined, password: v.couchPass || undefined };
+      return option;
+    }
+    if (v.storageType === 'firestore') {
+      return { type: 'firestore', firebaseConfig: JSON.parse(v.fireConfig || '{}'), collection: v.fireCollection || 'calllogs' };
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- phone
+  async function connect(e) {
+    e.preventDefault();
+    const v = values();
+    if ($('#remember').checked) localStorage.setItem(KEY, JSON.stringify(v));
+    else localStorage.removeItem(KEY);
+    if (phone) phone.destroy();
+    memoryLogs = [];
+
+    try {
+      phone = new Callpack({
+        sip: {
+          uri: v.uri.startsWith('sip:') ? v.uri : `sip:${v.uri}`,
+          password: v.password,
+          sockets: [v.ws],
+          displayName: v.displayName || undefined,
+          authorizationUser: v.authUser || undefined,
+        },
+        storage: storageOption(v),
+        calllog: { captureHeaders: v.captureHeaders ? v.captureHeaders.split(',').map((h) => h.trim()).filter(Boolean) : [] },
+        debug: true,
+      });
+    } catch (error) {
+      log(error.message, 'e');
+      return;
+    }
+
+    ['connecting', 'connected', 'disconnected', 'registered', 'unregistered', 'registrationFailed', 'progress', 'accepted', 'confirmed', 'hold', 'unhold', 'muted', 'unmuted', 'refer'].forEach((name) =>
+      phone.on(name, (ev) => log(`${name}${ev && ev.cause ? ` – ${ev.cause}` : ''}`, name === 'registrationFailed' ? 'e' : '')),
+    );
+    phone.on('connected', () => pill('#st-ws', 'on'));
+    phone.on('disconnected', () => {
+      pill('#st-ws', 'err');
+      pill('#st-reg', null);
+    });
+    phone.on('registered', () => pill('#st-reg', 'on'));
+    phone.on('unregistered', () => pill('#st-reg', null));
+    phone.on('registrationFailed', () => pill('#st-reg', 'err'));
+    phone.on('storage', (ev) => {
+      pill('#st-storage', ev.type === 'ready' ? 'on' : 'err');
+      log(`storage ${ev.name || ''}: ${ev.type}${ev.error ? ` – ${ev.error.message || ev.error}` : ''}`, ev.type === 'ready' ? 'ok' : 'e');
+      if (ev.type === 'ready') renderLogs();
+    });
+    phone.on('incoming', (session) => {
+      const who = session.remote_identity.display_name || session.remote_identity.uri.user;
+      $('#callinfo').textContent = `${I.t('demo.incoming')} ${who}`;
+      log(`incoming – ${who}`);
+      inCall(true);
+      ringing(true);
+    });
+    phone.on('outgoing', (session) => {
+      $('#callinfo').textContent = `${I.t('demo.calling')} ${session.remote_identity.uri.user}`;
+      log(`outgoing – ${session.remote_identity.uri.user}`);
+      inCall(true);
+    });
+    phone.on('accepted', (ev, session) => {
+      ringing(false);
+      $('#callinfo').textContent = `${I.t('demo.incall')} ${session.remote_identity.uri.user}`;
+    });
+    phone.on('ended', (ev) => {
+      log(`ended – ${ev.originator}`, 'ok');
+      inCall(false);
+    });
+    phone.on('failed', (ev) => {
+      log(`failed – ${ev.cause}`, 'e');
+      inCall(false);
+    });
+    phone.on('calllog', (record) => {
+      log(`calllog ${JSON.stringify(record)}`, 'ok');
+      memoryLogs.unshift(record);
+      setTimeout(renderLogs, 300);
+    });
+    phone.on('error', (error) => log(`error – ${error.message || error}`, 'e'));
+
+    pill('#st-storage', phone.getStorage() ? 'warn' : null);
+    try {
+      await phone.start();
+      $('#disconnect').disabled = false;
+      $('#call').disabled = false;
+      log(`sdk-callpack ${Callpack.version} started`, 'ok');
+    } catch (error) {
+      log(error.message, 'e');
+    }
+    renderLogs();
+  }
+
+  function disconnect() {
+    if (phone) phone.destroy();
+    phone = null;
+    ['#st-ws', '#st-reg', '#st-storage'].forEach((id) => pill(id, null));
+    $('#disconnect').disabled = true;
+    inCall(false);
+    $('#call').disabled = true;
+    log('stopped');
+  }
+
+  function call() {
+    const target = $('#target').value.trim();
+    if (!phone || !target) return;
+    try {
+      phone.call(target);
+    } catch (error) {
+      log(error.message, 'e');
+    }
+  }
+
+  // ---------------------------------------------------------------- wiring
+  '123456789*0#'.split('').forEach((k) => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.type = 'button';
+    b.textContent = k;
+    b.addEventListener('click', () => {
+      if (phone && phone.getSession()) {
+        phone.sendDTMF(k);
+        log(`DTMF ${k}`);
+      } else {
+        $('#target').value += k;
+      }
+    });
+    $('#keypad').appendChild(b);
+  });
+
+  $('#account').addEventListener('submit', connect);
+  $('#disconnect').addEventListener('click', disconnect);
+  $('#call').addEventListener('click', call);
+  $('#target').addEventListener('keydown', (e) => e.key === 'Enter' && call());
+  $('#answer').addEventListener('click', () => {
+    ringing(false);
+    phone.answer();
+  });
+  $('#reject').addEventListener('click', () => phone.reject());
+  $('#hangup').addEventListener('click', () => phone.hangup());
+  $('#mute').addEventListener('click', () => {
+    if (phone.isMuted()) phone.unmute();
+    else phone.mute();
+    $('#mute').textContent = I.t(phone.isMuted() ? 'demo.unmute' : 'demo.mute');
+  });
+  $('#hold').addEventListener('click', () => {
+    const held = $('#hold').dataset.held === '1';
+    if (held) phone.unhold();
+    else phone.hold();
+    $('#hold').dataset.held = held ? '0' : '1';
+    $('#hold').textContent = I.t(held ? 'demo.hold' : 'demo.unhold');
+  });
+  $('#transfer').addEventListener('click', () => {
+    const target = prompt(I.t('demo.number'));
+    if (target) phone.transfer(target);
+  });
+  $('#refresh').addEventListener('click', renderLogs);
+  $('#clear').addEventListener('click', () => ($('#log').innerHTML = ''));
+  $('#storageType').addEventListener('change', storageFields);
+  document.addEventListener('i18n', renderLogs);
+
+  $('#sdk-version').textContent = `v${Callpack.version}`;
+  I.mount($('#lang'));
+  restore();
+  storageFields();
+  I.apply();
+  renderLogs();
+  window.addEventListener('beforeunload', () => phone && phone.stop());
+})();

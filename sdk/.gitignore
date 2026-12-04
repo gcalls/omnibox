@@ -1,0 +1,9 @@
+# sdk/ – Firebase Hosting (sdk.gcalls.co)
+# site assembled by call/scripts/site.mjs
+/public/
+/.firebase/
+# written by scripts/ci-firebase-auth.sh (target "sdk" → site)
+/.firebaserc
+firebase-debug.log*
+*service-account*.json
+/1config/
