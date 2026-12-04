@@ -180,3 +180,80 @@ describe('library loading', () => {
     assert.equal(Callpack.version, 'dev');
   });
 });
+
+describe('microphone (requestMedia)', () => {
+  /** Replace navigator.mediaDevices for one test; returns the fake + a restore function. */
+  function fakeMic(result) {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const tracks = [{ readyState: 'live', enabled: true, stopped: false, stop() { this.readyState = 'ended'; this.stopped = true; } }];
+    const stream = { getTracks: () => tracks };
+    const calls = [];
+    const getUserMedia = async (constraints) => {
+      calls.push(constraints);
+      if (result === 'deny') throw Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' });
+      return stream;
+    };
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
+    const restore = () => (saved ? Object.defineProperty(globalThis, 'navigator', saved) : delete globalThis.navigator);
+    return { stream, tracks, calls, restore };
+  }
+
+  test('granted → media events, stream reused by call() and answer(), unmuted for each call', async () => {
+    const mic = fakeMic('allow');
+    try {
+      const { phone, ua } = await started();
+      const events = [];
+      phone.on('media', (e) => events.push(e.type));
+      assert.equal(phone.hasMedia(), false);
+      assert.equal(await phone.requestMedia(), mic.stream);
+      assert.equal(await phone.requestMedia(), mic.stream, 'second request reuses the stream');
+      assert.deepEqual(events, ['request', 'granted']);
+      assert.equal(mic.calls.length, 1);
+      assert.equal(phone.hasMedia(), true);
+
+      mic.tracks[0].enabled = false;
+      const out = phone.call('0900000000');
+      assert.equal(out.options.mediaStream, mic.stream);
+      assert.equal(mic.tracks[0].enabled, true);
+      out.emit('failed', { originator: 'local', cause: 'Canceled' });
+
+      const inc = ua.receive();
+      phone.answer();
+      assert.equal(inc.actions[0][1].mediaStream, mic.stream);
+
+      phone.destroy();
+      assert.equal(mic.tracks[0].stopped, true);
+      assert.equal(phone.hasMedia(), false);
+    } finally {
+      mic.restore();
+    }
+  });
+
+  test('denied → media "denied" event, rejects, call() falls back to JsSIP constraints', async () => {
+    const mic = fakeMic('deny');
+    try {
+      const { phone } = await started();
+      const events = [];
+      phone.on('media', (e) => events.push(e.type + (e.error ? ':' + e.error.name : '')));
+      await assert.rejects(phone.requestMedia(), { name: 'NotAllowedError' });
+      assert.deepEqual(events, ['request', 'denied:NotAllowedError']);
+      const out = phone.call('0900000000');
+      assert.equal(out.options.mediaStream, undefined);
+      assert.deepEqual(out.options.mediaConstraints, { audio: true, video: false });
+    } finally {
+      mic.restore();
+    }
+  });
+
+  test('no getUserMedia (http / old browser) → clear error', async () => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+    try {
+      const phone = new Callpack({ sip: SIP });
+      await assert.rejects(phone.requestMedia(), /getUserMedia is not available/);
+    } finally {
+      if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+      else delete globalThis.navigator;
+    }
+  });
+});

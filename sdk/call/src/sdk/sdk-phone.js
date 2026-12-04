@@ -47,7 +47,12 @@ const defaults = () => ({
  *
  * Events: connecting, connected, disconnected, registered, unregistered, registrationFailed,
  *   incoming, outgoing, progress, accepted, confirmed, ended, failed, hold, unhold, muted, unmuted, newDTMF,
- *   refer, track, message, calllog (record), storage ({ type: 'ready' | 'error', … }), error.
+ *   refer, track, message, calllog (record), storage ({ type: 'ready' | 'error', … }),
+ *   media ({ type: 'request' | 'granted' | 'denied', error? }), error.
+ *
+ * Microphone: call requestMedia() from a user click (e.g. a "Connect" button) so the browser shows its
+ * permission prompt right away; call() and answer() then reuse that stream. Without it, JsSIP asks for the
+ * microphone when the call starts – a pending prompt holds the call silently (nothing is sent to the PBX).
  */
 export default class Callpack extends Emitter {
   constructor(options = {}) {
@@ -58,6 +63,7 @@ export default class Callpack extends Emitter {
     this.storage = null;
     this._storagePromise = null;
     this._audio = null;
+    this._stream = null;
     this.configure(options);
   }
 
@@ -144,6 +150,45 @@ export default class Callpack extends Emitter {
     return this.session;
   }
 
+  // ------------------------------------------------------------------ microphone
+
+  /**
+   * Ask for the microphone now (browser permission prompt) and keep the stream for the next calls.
+   * Emits media { type: 'request' } then { type: 'granted' } or { type: 'denied', error }.
+   * Resolves with the MediaStream; rejects when the user or the browser refuses.
+   */
+  async requestMedia(constraints) {
+    if (this._hasStream()) return this._stream;
+    const md = typeof navigator !== 'undefined' && navigator.mediaDevices;
+    if (!md || !md.getUserMedia) {
+      const error = new Error('getUserMedia is not available (needs HTTPS and a browser with a microphone)');
+      this.emit('media', { type: 'denied', error });
+      throw error;
+    }
+    this.emit('media', { type: 'request' });
+    try {
+      const media = constraints || this.options.media || { audio: true, video: false };
+      this._stream = await md.getUserMedia(media);
+    } catch (error) {
+      this._stream = null;
+      this.emit('media', { type: 'denied', error });
+      throw error;
+    }
+    this.emit('media', { type: 'granted', stream: this._stream });
+    return this._stream;
+  }
+
+  /** true when requestMedia() already holds a live microphone stream. */
+  hasMedia() {
+    return this._hasStream();
+  }
+
+  /** Stop the microphone stream kept by requestMedia(). */
+  releaseMedia() {
+    if (this._stream) this._stream.getTracks().forEach((t) => t.stop());
+    this._stream = null;
+  }
+
   // ------------------------------------------------------------------ calls
 
   /** Call a number or SIP URI. Options: { media, extraHeaders, pcConfig }. */
@@ -153,6 +198,7 @@ export default class Callpack extends Emitter {
     const sip = this.options.sip || {};
     return ua.call(String(target), {
       mediaConstraints: options.media || this.options.media,
+      ...this._mediaStreamOption(options),
       extraHeaders: [].concat(sip.extraHeaders || [], options.extraHeaders || []),
       pcConfig: { iceServers: sip.iceServers || DEFAULT_ICE_SERVERS, ...(options.pcConfig || {}) },
     });
@@ -165,6 +211,7 @@ export default class Callpack extends Emitter {
     const sip = this.options.sip || {};
     session.answer({
       mediaConstraints: options.media || this.options.media,
+      ...this._mediaStreamOption(options),
       extraHeaders: options.extraHeaders || [],
       pcConfig: { iceServers: sip.iceServers || DEFAULT_ICE_SERVERS, ...(options.pcConfig || {}) },
     });
@@ -263,11 +310,26 @@ export default class Callpack extends Emitter {
   /** stop() + close storage + remove all handlers. */
   destroy() {
     this.stop();
+    this.releaseMedia();
     this.setStorage(null);
     this.off();
   }
 
   // ------------------------------------------------------------------ internals
+
+  _hasStream() {
+    const s = this._stream;
+    return !!s && s.getTracks().some((t) => t.readyState !== 'ended');
+  }
+
+  /** Reuse the stream from requestMedia() unless the call asks for its own media constraints. */
+  _mediaStreamOption(options) {
+    if (options.media || !this._hasStream()) return {};
+    this._stream.getTracks().forEach((t) => {
+      t.enabled = true; // a previous call may have left it muted
+    });
+    return { mediaStream: this._stream };
+  }
 
   _ua() {
     if (!this.ua) throw new Error('not started: call start() first');
