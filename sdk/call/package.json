@@ -1,6 +1,6 @@
 {
   "name": "@gcalls/sdk-call",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Browser calling SDK: SIP over WebSocket (JsSIP) + WebRTC, with optional call log storage (PouchDB / Firestore / custom).",
   "private": true,
   "type": "module",

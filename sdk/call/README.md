@@ -52,6 +52,22 @@ await phone.start();
 phone.call('0900000000');
 ```
 
+**Microphone.** Call `requestMedia()` from a user click (for example your "Connect" button) so the browser shows
+its permission prompt at once; `call()` and `answer()` then reuse that stream. Without it, the browser asks only
+when the call starts, and while that prompt is pending (or hidden in a background tab) the call waits silently and
+nothing reaches the PBX.
+
+```js
+connectButton.onclick = async () => {
+  await phone.start();
+  try {
+    await phone.requestMedia();          // media events: request → granted | denied
+  } catch (error) {
+    alert('Please allow the microphone for this site');
+  }
+};
+```
+
 ## Call log storage (optional)
 
 | `storage` | Where records go | Loads |
@@ -127,11 +143,12 @@ Your own adapter: `{ name, connect(), save(record), get(id), list({ limit }), fi
 `call(target, { extraHeaders, media })`, `answer()`, `reject(statusCode)`, `hangup()`, `hold()`, `unhold()`,
 `mute()`, `unmute()`, `isMuted()`, `sendDTMF(tones)`, `transfer(target)`, `getSession()`, `getUA()`,
 `setStorage(spec)`, `getStorage()`, `saveCalllog(record)`, `getCalllog(id)`, `listCalllogs()`, `findCalllogs()`,
+`requestMedia(constraints)`, `hasMedia()`, `releaseMedia()`,
 `configure(options)`, `destroy()`, `on/once/off(event, handler)`.
 
 Events: `connecting`, `connected`, `disconnected`, `registered`, `unregistered`, `registrationFailed`,
 `incoming`, `outgoing`, `progress`, `accepted`, `confirmed`, `ended`, `failed`, `hold`, `unhold`, `muted`,
-`unmuted`, `newDTMF`, `refer`, `track`, `message`, `calllog`, `storage`, `error`.
+`unmuted`, `newDTMF`, `refer`, `track`, `message`, `calllog`, `storage`, `media`, `error`.
 
 ## Development
 

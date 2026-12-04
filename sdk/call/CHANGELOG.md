@@ -4,6 +4,17 @@ All notable changes to sdk-callpack. Versions follow [Semantic Versioning](https
 Each released version is available at `https://sdk.gcalls.co/call/<version>/sdk-callpack.js` and as
 `https://sdk.gcalls.co/call/download/sdk-call-<version>.zip`.
 
+## [2.0.1] - 2026-12-04
+
+### Added
+- `requestMedia()`, `hasMedia()`, `releaseMedia()` and the `media` event (`request` / `granted` / `denied`):
+  ask for the microphone up front; `call()` and `answer()` reuse the granted stream.
+
+### Fixed
+- Live demo: a call no longer hangs silently while the browser's microphone prompt is pending. The demo asks for
+  the microphone on "Connect", shows a **Mic** status, and calls only once the microphone is granted (with a clear
+  message when it is blocked).
+
 ## [2.0.0] - 2026-12-04
 
 ### Added
