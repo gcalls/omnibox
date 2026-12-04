@@ -48,6 +48,7 @@ concurrency:
 permissions:
   contents: read
   actions: write         # test: đọc lần chạy dev, tải + xoá artifact
+  id-token: write        # OIDC → Workload Identity Federation (Google Play, không có khoá service account)
 
 env:
   ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
@@ -258,17 +259,29 @@ jobs:
           v="$(python3 -c 'import json;print(json.load(open("src/package.json"))["version"])')"
           echo "APP_VERSION=$v" >> "$GITHUB_ENV"
           python3 -I scripts/release-notes.py --version "$v"
+      - name: Cấu hình WIF (1config/android/wif.env)
+        id: wif
+        run: bash scripts/ci-play-wif.sh
+      - name: Đăng nhập Google (Workload Identity Federation)
+        id: gauth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.wif.outputs.provider }}
+          service_account: ${{ steps.wif.outputs.service_account }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Access token Google Play cho script (1config/chplay/env.sh → play_token)
+        run: echo "PLAY_ACCESS_TOKEN=${{ steps.gauth.outputs.access_token }}" >> "$GITHUB_ENV"
       - name: Cấu hình Google Play (1config/android/app.env)
         id: cfg
         run: |
-          [ -f 1config/android/play-service-account.json ] || { echo "::error::Thiếu 1config/android/play-service-account.json"; exit 1; }
           echo "app_id=$(sed -n 's/^APP_ID=//p' 1config/android/app.env)" >> "$GITHUB_OUTPUT"
           echo "release_status=$(bash scripts/play-release-status.sh)" >> "$GITHUB_OUTPUT"
           ls -la dist
       - name: Google Play internal (${{ env.APP_VERSION }}, lần build dev #${{ steps.find.outputs.run_number }})
         uses: r0adkll/upload-google-play@v1
         with:
-          serviceAccountJson: shell-mobile/1config/android/play-service-account.json
+          serviceAccountJson: ${{ steps.gauth.outputs.credentials_file_path }}
           packageName: ${{ steps.cfg.outputs.app_id }}
           releaseFiles: shell-mobile/dist/*.aab
           tracks: internal
@@ -358,6 +371,19 @@ jobs:
           code=$(( ma*10000000 + mi*100000 + pa*1000 + ${{ steps.find.outputs.run_number }} % 1000 ))
           echo "APP_VERSION=$v" >> "$GITHUB_ENV"; echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
           python3 -I scripts/release-notes.py --version "$v" --strict
+      - name: Cấu hình WIF (1config/android/wif.env)
+        id: wif
+        run: bash scripts/ci-play-wif.sh
+      - name: Đăng nhập Google (Workload Identity Federation)
+        id: gauth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.wif.outputs.provider }}
+          service_account: ${{ steps.wif.outputs.service_account }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Access token Google Play cho script (1config/chplay/env.sh → play_token)
+        run: echo "PLAY_ACCESS_TOKEN=${{ steps.gauth.outputs.access_token }}" >> "$GITHUB_ENV"
       - name: Google Play production (${{ env.APP_VERSION }} / ${{ env.VERSION_CODE }})
         run: bash scripts/play-promote.sh "$VERSION_CODE" "$APP_VERSION" production
       - name: Dọn cấu hình đã giải mã
@@ -421,6 +447,19 @@ jobs:
           python3 -I scripts/release-notes.py --version "$v" --strict
       - name: Pillow (chuyển WebP → PNG, chỉnh kích thước screenshot)
         run: python3 -m pip install --quiet pillow
+      - name: Cấu hình WIF (1config/android/wif.env)
+        id: wif
+        run: bash scripts/ci-play-wif.sh
+      - name: Đăng nhập Google (Workload Identity Federation)
+        id: gauth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.wif.outputs.provider }}
+          service_account: ${{ steps.wif.outputs.service_account }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Access token Google Play cho script (1config/chplay/env.sh → play_token)
+        run: echo "PLAY_ACCESS_TOKEN=${{ steps.gauth.outputs.access_token }}" >> "$GITHUB_ENV"
       - name: Google Play (listing, icon, feature graphic, screenshot, liên hệ)
         env:
           SYNC_SCREENSHOTS: ${{ needs.changes.outputs.shots_android == 'true' && '1' || '0' }}
