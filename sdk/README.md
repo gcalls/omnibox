@@ -33,7 +33,9 @@ sdk/
 Mọi thay đổi vào `dev`, `test`, `main` đều qua PR (ruleset). `test` chỉ nhận PR từ `dev`, `main` chỉ nhận PR từ `test`.
 
 1. **dev**: build → test → zip. Zip được lưu thành artifact `sdk-call` (90 ngày) để tải về.
-   - Lỗi ngay nếu phiên bản đã phát hành hoặc CHANGELOG thiếu mục của phiên bản đó.
+   - Lỗi ngay nếu CHANGELOG thiếu mục của phiên bản đó, hoặc phiên bản đã phát hành mà `call/` đã đổi.
+   - Phiên bản đã phát hành và `call/` không đổi (chỉ đổi CI / cấu hình): dev, test, main đều bỏ qua build / deploy
+     và vẫn xanh (`scripts/ci-release-state.sh`). Thay đổi ngoài `call/` được deploy cùng phiên bản kế tiếp.
 2. **PR dev → test**: check "Bản build dev sẵn sàng" yêu cầu có bản build dev khớp cây `sdk/`.
 3. **test**: không build lại.
    - Lấy zip của dev cùng các bản đã phát hành (GitHub Release), dựng site.
@@ -58,13 +60,24 @@ Preview đã hết hạn trước khi merge `main` thì làm lại bước `dev 
 
 ```
 1config/
-  firebase.env                    FIREBASE_PROJECT=omnibox-515602
-                                  FIREBASE_SITE=omnibox-sdk
-                                  PUBLIC_URL=https://sdk.gcalls.co
-  firebase-service-account.json   play-publisher@omnibox-515602 – service account DUY NHẤT của project Omnibox
-                                  (Google Play publisher + Firebase Hosting Admin + API Keys Viewer;
-                                  cùng key với shell-mobile/1config/android/play-service-account.json)
+  firebase.env   FIREBASE_PROJECT=omnibox-515602
+                 FIREBASE_SITE=omnibox-sdk
+                 PUBLIC_URL=https://sdk.gcalls.co
+                 WIF_PROVIDER=projects/794306616515/locations/global/workloadIdentityPools/github/providers/omnibox
+                 WIF_SERVICE_ACCOUNT=play-publisher@omnibox-515602.iam.gserviceaccount.com
 ```
+
+**Đăng nhập Google: Workload Identity Federation – không có khoá service account.**
+
+```
+GitHub Actions ──OIDC token──► Google STS (pool github / provider omnibox, chỉ nhận repo gcalls/omnibox)
+                                └─► mượn quyền play-publisher@omnibox-515602 ──► Firebase Hosting
+```
+
+- Job cần `permissions: id-token: write`; bước `google-github-actions/auth@v3` tạo credentials tạm cho firebase-tools.
+- Bước "Kiểm tra quyền Firebase (chỉ đọc)" liệt kê preview channel để xác nhận WIF chạy được.
+- Quyền của SA: Firebase Hosting Admin + API Keys Viewer (IAM). Quyền mượn SA: `roles/iam.workloadIdentityUser`
+  cấp cho `principalSet://…/workloadIdentityPools/github/attribute.repository/gcalls/omnibox`.
 
 Sửa cấu hình (từ thư mục `sdk/`):
 
