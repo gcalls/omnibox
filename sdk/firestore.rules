@@ -1,0 +1,22 @@
+// Firestore Security Rules – project omnibox-515602, database (default), asia-southeast1.
+// Bản đang chạy được publish tay trên Firebase Console (CI không deploy rules: service account chỉ có
+// Firebase Hosting Admin). Sửa ở đây rồi dán lại vào Console → Firestore → Rules.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // sdk.gcalls.co – live demo của sdk-callpack (sdk/call). Trình duyệt chỉ được TẠO call log:
+    // không đọc, không sửa, không xoá. Record phải đúng dạng call log của SDK (sdk/call/src/sdk/sdk-calllog.js).
+    match /sdk-call-demo/{id} {
+      allow create: if request.resource.data.keys().hasAll(['_id', 'call_id', 'direction', 'status', 'start', 'end'])
+                    && request.resource.data.direction in ['incoming', 'outgoing']
+                    && request.resource.data.size() <= 30;
+    }
+
+    // Mọi thứ khác: chặn.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
