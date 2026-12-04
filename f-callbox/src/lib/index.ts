@@ -10,7 +10,6 @@ export interface ProcessEnv {
 declare global {
   namespace NodeJS {
     interface ProcessEnv {
-      REACT_APP_LOG_MISSED_USER_ID_GLOBISH?: string;
       REACT_APP_RECORDINGS_DOMAIN?: string;
       REACT_APP_COUCHDB_USERNAME?: string;
       REACT_APP_COUCHDB_PASSWORD?: string;

@@ -243,7 +243,6 @@ const LOG_TYPE = {
 // hotlineCallout ( số hotline) : chọn trước hotline gửi qua cho TEL4
 // regionCode ( mã vùng) : chọn trước mã vùng gửi qua cho TEL4
 // field này được gửi qua SIP header(trong sdk - event outgoing) cho TEL4, liên lạc TEL4 khi setup chức năng này (Chang)
-// Usecase : sieuviet
 const SIP_FIELD = {
     SIP_HOTLINE_OUTBOUND : 'hotline_outbound',
     STORAGE_SIP_REGION_CODE: 'regionCode',

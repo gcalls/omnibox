@@ -192,3 +192,25 @@ function handleTimePipedrive(time:any) {
 }
 
 export { checkStatus, calcTime, formatDate, numberWithCommas, handleTimeCreate, millisToSeconds, handleDuration, handleStartTimeZoho, handleTimeBitrix, timeout, makeNotify, checkNotifyPermisson, makeID, handleTimePipedrive, handleTimeFS };
+
+// Độ dài (giây) của file ghi âm; reject(0) khi không đọc được metadata
+export function getAudioDuration(uri: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    if (!uri) {
+      reject(0);
+      return;
+    }
+    const audio = document.createElement('audio');
+    audio.src = uri;
+    audio.addEventListener('loadedmetadata', () => {
+      if (audio.duration) {
+        resolve(audio.duration);
+      } else {
+        reject(0);
+      }
+    });
+    audio.addEventListener('error', () => {
+      reject(0);
+    });
+  });
+}

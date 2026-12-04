@@ -97,7 +97,7 @@ const Outbound: React.FC<Props> = ({
     },
   });
   const hanldeNumberClick = (pNumber: any) => {
-    // setup in portal for each integrator - check sieuviet
+    // setup in portal for each integrator (custom function: window.gcallsCustomFunctions)
     if(isLockDiapad){
       return
     }

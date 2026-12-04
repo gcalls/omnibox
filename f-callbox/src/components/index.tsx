@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useToasts } from 'react-toast-notifications';
 import Outbound from './outgoing';
 
@@ -23,14 +23,15 @@ import MinIncoming from './miniComponents/minIncoming';
 
 import DownArrow from '../icons/white-arrow-down.png';
 import { LogSip, UserInfo, Configuration, LogData, LoginStatus, AgentInfo } from '../types';
-// import ShowInfoHubspot from '../customCallbox/hubspot/showInfo';
 import { getCalllogs, getSession, postGcallsLog, searchContact, searchContact2, apiIntegration, apiIntegration2, logout, updateAgentStatus, isTokenExpired, apiHook } from '../services/gcalls.service';
 import SettingComponent from './settingsComponent';
 import SMSBOX from './sms/sms';
 import { keycloakForRealm } from '../services/keycloak';
-// import { createSMSNoteHubspot, getDataIframeHubspot, saveLogHubspot } from '../customCallbox/hubspot/function';
 // import { checkStatus, millisToSeconds } from '../services/sharedFunction';
-import { checkNotifyPermisson, checkStatus, makeID, makeNotify, millisToSeconds } from '../services/sharedFunction';
+import { checkNotifyPermisson, checkStatus, getAudioDuration, makeID, makeNotify, millisToSeconds } from '../services/sharedFunction';
+// Engine tích hợp CRM dùng chung (cấu hình từ portal). Tuỳ biến theo khách hàng không build vào đây: xem note.md
+import { getDataIframe, saveLogCRM, createSMSNote, savePreLogCRM } from '../integration/function';
+import ShowInfo from '../integration/showInfo';
 
 import { gdebug } from '../lib/gdebug';
 
@@ -38,7 +39,6 @@ import { isMobile, doFormatPhoneNumber, doValidatePhoneNumber, callBoxCss, isSho
 import { useBeforeunload } from 'react-beforeunload';
 import { gConst } from '../lib/gConst';
 import { activeMobileAppAwake, addMobileEventListener, deactiveMobileAppAwake, getMobileIntegrator,  getMobileParrentHostNameList,  reactNativeLog,  saveMobileLocalStorage,  setAndroidSpeakerOff,  setAndroidSpeakerOn,  setMobileIntegrator } from '../services/gMobileApp.service';
-import { getAudioDuration } from '../customCallbox/hubspot/function';
 import Swal from 'sweetalert2';
 import { CDN } from '../lib/gCdn';
 import { logoutKeycloak, refreshTokenKeycloak } from '../services/keycloak.service';
@@ -50,14 +50,10 @@ require('dotenv').config();
 declare global {
   namespace NodeJS {
     interface ProcessEnv {
-      REACT_APP_LOG_MISSED_USER_ID_GLOBISH?: string;
       REACT_APP_RECORDINGS_DOMAIN?: string;
       REACT_APP_COUCHDB_USERNAME?: string;
       REACT_APP_COUCHDB_PASSWORD?: string;
       REACT_APP_COUCHDB_HOST?: string;
-      REACT_APP_VINUNI_TENANT_ID?: string;
-      REACT_APP_GLOBISH_TENANT_ID?: string;
-      REACT_APP_GIMASYS_TENANT_ID?: string;
     }
   }
 }
@@ -82,7 +78,6 @@ getMobileParrentHostNameList(gUserData)
 
 // Define Gcalls SDK
 let optionsSdk = options;
-// optionsSdk.databaseConfigurations.db = "calllog-gimasys"
 const portProxy = ':50061';
 const portSocket = ':7444';
 const wssSocket = 'wss://';
@@ -90,24 +85,9 @@ const wssSocket = 'wss://';
 
 let showSMS = false;
 
-//Import File
-const importIframeView = (integrator: any) =>
-  lazy(() =>
-    import(`../customCallbox/${integrator}/showInfo`).catch(() => {
-      import(`../customCallbox/default/showInfo`);
-    }),
-  );
-
-const importSMSView = (integrator: any) =>
-  lazy(() =>
-    import(`../customCallbox/${integrator}/sms/sms`).catch(() => {
-      import(`./sms/sms`);
-    }),
-  );
-
+// integrator = loại template, chỉ để bật/tắt hành vi giao diện (vd. Salesforce Open CTI).
+// Logic CRM luôn đi qua ../integration (không còn thư mục riêng cho từng khách hàng)
 let listCustomIntegration = [gConst.HUBSPOT,  gConst.NHANH_V1, gConst.SALESFORCE];
-let listCustomSms = [gConst.SALESFORCE];
-let customSMS = false;
 let integrator = gConst.DEFAULT;
 
 
@@ -121,16 +101,11 @@ gdebug(3, 'parrentHost ', parrentHost);
 
 if ((!!gUserData && !!gUserData?.integrator[parrentHost]) || ( isMobile(window) && !!gUserData) ) {
   let templateName = gUserData?.integrator[parrentHost]?.templateName || gConst.DEFAULT;
-  let IdIntegrator = gUserData?.integrator[parrentHost]?._id || '';
 
   if (listCustomIntegration.includes(templateName) && !Array.isArray(gUserData.integrator[parrentHost])) {
     integrator = templateName || gConst.DEFAULT;
   } else {
     integrator = gConst.DEFAULT;
-  }
-
-  if (listCustomSms.includes(templateName)) {
-    customSMS = true;
   }
 
   gdebug(3, 'Integrator ', integrator);
@@ -143,23 +118,11 @@ if ((!!gUserData && !!gUserData?.integrator[parrentHost]) || ( isMobile(window) 
     }
   }
 
-  if (integrator === gConst.SALESFORCE) {
-    integrator = integrator + '/' + IdIntegrator;
-    if (!!gUserData.integrator[gConst.SMS_IRIS]) {
-      showSMS = true;
-    }
+  if (integrator === gConst.SALESFORCE && !!gUserData.integrator[gConst.SMS_IRIS]) {
+    showSMS = true;
   }
 }
-const ShowInfo = importIframeView(integrator);
-let SMSCONTAINER: any;
-if (!!customSMS) {
-  SMSCONTAINER = importSMSView(integrator);
-} else {
-  SMSCONTAINER = SMSBOX;
-}
-
-
-const { getDataIframe, saveLogCRM, createSMSNote, savePreLogCRM } = require(`../customCallbox/${integrator}/function`);
+const SMSCONTAINER: any = SMSBOX;
 
 
 let config = handleConfig(options)
@@ -586,9 +549,6 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
         //TODO: fix cannot use sound file
         // ringing.src = 'https://www.soundjay.com/phone/sounds/telephone-ring-02.mp3';
         ringing.src = 'https://static.gcalls.co/Mp3/incoming-call.mp3';
-        if (integrator === 'salesforce/62e206a54e4a1c0d633bdaea') {
-          ringing.src = 'https://www.soundjay.com/phone/sounds/telephone-ring-02.mp3';
-        }
         try {
           if (agentInfo.status != gConst.SILENT) {
             ringing.play();

@@ -2,11 +2,11 @@ import { faClone, faEye, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React, { useEffect, useState } from 'react';
 import { useToasts } from 'react-toast-notifications';
-import { gdebug } from '../../../lib/gdebug';
-import { apiIntegration, apiIntegration2, createContact, searchContact2, updateContact } from '../../../services/gcalls.service';
-import { handleDuration } from '../../../services/sharedFunction';
-import { infoTableCss } from '../../../lib/gUtils';
-import { gConst } from '../../../lib/gConst';
+import { gdebug } from '../../lib/gdebug';
+import { apiIntegration, apiIntegration2, createContact, searchContact2, updateContact } from '../../services/gcalls.service';
+import { handleDuration } from '../../services/sharedFunction';
+import { infoTableCss } from '../../lib/gUtils';
+import { gConst } from '../../lib/gConst';
 // TODO: import icon
 
 let gUserData: any = localStorage.getItem(gConst.STORAGE_GCALLS_USER);
@@ -237,7 +237,7 @@ function ShowInfo({ data, number, toggleShowHideProfile, handleGetIframe }: Prop
       subject.value = subjectValue;
     }
 
-  // auto-fill for sieuviet -
+  // auto-fill (cấu hình inputElm trên portal) -
   // if input element have value - it's will set default formated email and password
   // example 
   // "inputElm": [

@@ -1,12 +1,10 @@
 import axios from 'axios';
-import { gdebug } from '../../lib/gdebug';
-import { apiIntegration, apiIntegration2, createContact, getCalllogs, searchContact, searchContact2, searchGroup, updateContact } from '../../services/gcalls.service';
-import { handleDuration, handleStartTimeZoho, handleTimeCreate, handleTimeBitrix, timeout, handleTimePipedrive, handleTimeFS } from '../../services/sharedFunction';
-import { doFormatPhoneNumber, findPropertyInNestedStructure } from '../../lib/gUtils';
-//Handle dynamic import later
-import * as customFunctions from '../../customCrmFunction/sieuviet';
-import host from '../../config/host';
-import { gConst } from '../../lib/gConst';
+import { gdebug } from '../lib/gdebug';
+import { apiIntegration, apiIntegration2, createContact, getCalllogs, searchContact, searchContact2, searchGroup, updateContact } from '../services/gcalls.service';
+import { handleDuration, handleStartTimeZoho, handleTimeCreate, handleTimeBitrix, timeout, handleTimePipedrive, handleTimeFS } from '../services/sharedFunction';
+import { doFormatPhoneNumber, findPropertyInNestedStructure } from '../lib/gUtils';
+import host from '../config/host';
+import { gConst } from '../lib/gConst';
 
 const { recordHost, enablePouchDbLog } = host;
 
@@ -38,24 +36,26 @@ function getText(text){
 function setCallName(iframeDatas,setName){
   // todo: setName Rule for CRM
 
-  //tel4 - sieuvet
-if (iframeDatas?.Contacts?.length > 0 && (gUserData.idCallcenter === 'GsbrvdoBq' || gUserData.idCallcenter === 'jT66ArHJ9')) {
-    let name = iframeDatas?.Contacts?.[0]?.[0]?.display_name || '';
-    setName(name);
-  }
-  
+  // Quy tắc đặt tên theo callcenter (trước đây hardcode idCallcenter) → chuyển về m-integrate-service, xem note.md
 
 }
 
 
 
   // longest 4 params
-  // pFunctionName map with funcitonName in .js - config from portal : lookat example at freshsales sieuviet
+  // pFunctionName: tên hàm cấu hình trên portal (dataFunction/logFunction/…).
+  // Hàm tuỳ biến theo khách hàng không build vào callbox nữa: script CDN (1static / m-integrate-service)
+  // gán vào window.gcallsCustomFunctions = { tenHam(v1, v2, v3, v4) { … } }. Xem note.md.
   function customFunction(pFunctionName =null , pVal1 = null , pVal2 = null, pVal3 = null, pVal4 = null ) {
     // Dynamic custom function here
 
     let dynamicFunctionName = pFunctionName
+    const customFunctions = (typeof window !== 'undefined' && window.gcallsCustomFunctions) || {};
     const customFunction = customFunctions[dynamicFunctionName];
+    if (typeof customFunction !== 'function') {
+      gdebug(1, 'custom function chưa được nạp: ', dynamicFunctionName);
+      return undefined;
+    }
   
     let val1, val2, val3, val4;
   
@@ -371,7 +371,7 @@ export async function getDataIframe(display_name, setIframeData, setName, direct
                     setIframeData(null);
                     setIframeData(iframeDatas);
 
-                    // easier to handle inframeDatas everywhere in integrator (sieuviet.js)  
+                    // easier to handle inframeDatas everywhere in integrator (custom function, window.gcallsCustomFunctions)
                     gUserData.iframeDatas = iframeDatas
 
                   });
@@ -396,7 +396,7 @@ export async function getDataIframe(display_name, setIframeData, setName, direct
                     }
                     // ------------------------------------------------------
                     try {
-                    // map custom func for each integrator ( sieuviet.js, setup from portal)
+                    // map custom func for each integrator (window.gcallsCustomFunctions, setup from portal)
                         itemResponseData.customFunction = function(pFuntionName,pVal1, pVal2, pVal3, pVal4) {
       
                           let val1, val2, val3, val4
@@ -542,14 +542,14 @@ export async function saveLogCRM(calllog, iframeData) {
 
   let crmLogs = []
 
-  // check sieuviet.js - to get calllog 
+  // custom function (window.gcallsCustomFunctions) dùng calllog_info
   // gUserData.calllog_info = calllog_info
   // -----------------------------------
   const { status, duration, start, direction, recordings_url, playing_recordings_url, phone, end } = calllog_info;
   // -------------------------------------
   let extension = null
   if(calllog_info?.sip_uri){
-   extension = calllog_info?.sip_uri?.split('@')[0] || ''; // freshsale sieuviet
+   extension = calllog_info?.sip_uri?.split('@')[0] || ''; // freshsales
   }
   // -------------------------------------
 
@@ -557,7 +557,7 @@ export async function saveLogCRM(calllog, iframeData) {
   let callDuration = handleDuration(duration);
   let startTimeZoho = handleStartTimeZoho(start);
   // ---------------------------------------------------------------------------------
-  // freshales sieuviet
+  // freshsales
   const startTimeFS = handleTimeFS(start)
   const endTimeFS = handleTimeFS(end)
   const endtimeSaleActivityFS = handleTimeFS(end + 3600)

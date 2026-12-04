@@ -1,1 +1,0 @@
-## VinaCapital new Salesforce integration
