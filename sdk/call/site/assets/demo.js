@@ -3,11 +3,12 @@
   const I = window.I18N;
   const $ = (s) => document.querySelector(s);
   const KEY = 'sdk.demo';
-  const FIELDS = ['ws', 'uri', 'password', 'displayName', 'authUser', 'captureHeaders', 'storageType', 'couchUrl', 'couchUser', 'couchPass', 'fireConfig', 'fireCollection'];
+  const FIELDS = ['ws', 'uri', 'password', 'displayName', 'authUser', 'captureHeaders', 'webhook', 'storageType', 'couchUrl', 'couchUser', 'couchPass', 'fireConfig', 'fireCollection'];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let phone = null;
   let memoryLogs = []; // records when no storage is configured
   let ring = null;
+  let timer = null;
 
   // ---------------------------------------------------------------- UI helpers
   function log(text, cls) {
@@ -23,22 +24,50 @@
     if (state) el.classList.add(state);
   }
 
+  /**
+   * Popup cuộc gọi. state: 'outgoing' (đang gọi) | 'incoming' (cuộc đến) | 'incall' (đang nói chuyện) | null (ẩn)
+   *   outgoing → nút cúp · incoming → nhấc / từ chối · incall → Mute, Hold, Transfer + cúp, đồng hồ
+   */
+  function card(state, number) {
+    const el = $('#callcard');
+    if (!state) {
+      el.classList.add('hidden');
+      el.removeAttribute('data-state');
+      clearInterval(timer);
+      timer = null;
+      $('#cc-timer').textContent = '';
+      return;
+    }
+    el.dataset.state = state;
+    el.classList.remove('hidden');
+    if (number !== undefined) $('#cc-number').textContent = number;
+    $('#cc-title').textContent = I.t(state === 'incoming' ? 'demo.incoming' : state === 'incall' ? 'demo.incall' : 'demo.calling');
+    $('#answer').classList.toggle('hidden', state !== 'incoming');
+    $('#reject').classList.toggle('hidden', state !== 'incoming');
+    $('#hangup').classList.toggle('hidden', state === 'incoming');
+    $('#hangup').disabled = false;
+    ['#mute', '#hold', '#transfer'].forEach((id) => ($(id).disabled = state !== 'incall'));
+    if (state === 'incall' && !timer) {
+      const t0 = Date.now();
+      const tick = () => ($('#cc-timer').textContent = duration(Math.floor((Date.now() - t0) / 1000)));
+      tick();
+      timer = setInterval(tick, 1000);
+    }
+  }
+
   function inCall(active) {
-    ['#hangup', '#mute', '#hold', '#transfer'].forEach((id) => ($(id).disabled = !active));
     $('#call').disabled = active || !phone;
     pill('#st-call', active ? 'on' : null);
     if (!active) {
-      $('#callinfo').textContent = '';
+      card(null);
       $('#mute').textContent = I.t('demo.mute');
       $('#hold').textContent = I.t('demo.hold');
+      $('#hold').dataset.held = '0';
       ringing(false);
     }
   }
 
   function ringing(on) {
-    $('#answer').classList.toggle('hidden', !on);
-    $('#reject').classList.toggle('hidden', !on);
-    $('#answer').classList.toggle('ringing', on);
     if (on && !ring) ring = startRingtone();
     if (!on && ring) {
       ring();
@@ -83,8 +112,10 @@
       try {
         rows = await phone.listCalllogs({ limit: 20 });
       } catch (e) {
-        log(`listCalllogs: ${e.message}`, 'e');
+        // e.g. Firestore rules that allow writing call logs but not reading them back from the browser
+        log(`listCalllogs: ${e.message} – showing this session's calls only`, 'e');
       }
+      if (!rows.length && memoryLogs.length) rows = memoryLogs;
     }
     $('#calllogs').innerHTML = rows.length
       ? rows
@@ -148,6 +179,7 @@
           authorizationUser: v.authUser || undefined,
         },
         storage: storageOption(v),
+        webhook: v.webhook || null,
         calllog: { captureHeaders: v.captureHeaders ? v.captureHeaders.split(',').map((h) => h.trim()).filter(Boolean) : [] },
         debug: true,
       });
@@ -174,19 +206,19 @@
     });
     phone.on('incoming', (session) => {
       const who = session.remote_identity.display_name || session.remote_identity.uri.user;
-      $('#callinfo').textContent = `${I.t('demo.incoming')} ${who}`;
       log(`incoming – ${who}`);
       inCall(true);
+      card('incoming', who);
       ringing(true);
     });
     phone.on('outgoing', (session) => {
-      $('#callinfo').textContent = `${I.t('demo.calling')} ${session.remote_identity.uri.user}`;
       log(`outgoing – ${session.remote_identity.uri.user}`);
       inCall(true);
+      card('outgoing', session.remote_identity.uri.user);
     });
-    phone.on('accepted', (ev, session) => {
+    phone.on('accepted', () => {
       ringing(false);
-      $('#callinfo').textContent = `${I.t('demo.incall')} ${session.remote_identity.uri.user}`;
+      card('incall');
     });
     phone.on('ended', (ev) => {
       log(`ended – ${ev.originator}`, 'ok');
@@ -196,12 +228,17 @@
       log(`failed – ${ev.cause}`, 'e');
       inCall(false);
     });
-    phone.on('calllog', (record) => {
+    if (phone.getStorage() || v.webhook) phone.on('calllog', (record) => {
       log(`calllog ${JSON.stringify(record)}`, 'ok');
       memoryLogs.unshift(record);
       setTimeout(renderLogs, 300);
     });
     phone.on('error', (error) => log(`error – ${error.message || error}`, 'e'));
+    phone.on('webhook', (ev) =>
+      ev.type === 'sent'
+        ? log(ev.status ? `webhook – sent (HTTP ${ev.status})` : 'webhook – sent (Slack, no-cors: delivered, answer not readable)', 'ok')
+        : log(`webhook – error: ${ev.error && ev.error.message} (CORS? the endpoint must allow ${location.origin})`, 'e'),
+    );
     phone.on('media', (ev) => {
       if (ev.type === 'request') {
         pill('#st-mic', 'warn');

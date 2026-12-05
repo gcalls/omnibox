@@ -2,6 +2,7 @@
 window.I18N = {
   languages: { en: 'English', vi: 'Tiếng Việt', ja: '日本語', ko: '한국어', zh: '简体中文' },
   en: {
+    'demo.webhook': 'Webhook', 'demo.webhook.url': 'Webhook URL (optional)', 'demo.calllog.note': 'Call logs are recorded only when a storage or a webhook is set (or your code listens to the calllog event).',
     'nav.features': 'Features', 'nav.start': 'Quick start', 'nav.storage': 'Storage', 'nav.versions': 'Versions',
     'nav.changelog': 'Changelog', 'nav.demo': 'Live demo', 'nav.docs': 'Docs',
     'hero.title': 'Browser calling in one file',
@@ -41,6 +42,7 @@ window.I18N = {
     'demo.incoming': 'Incoming call from', 'demo.calling': 'Calling', 'demo.incall': 'In call with',
   },
   vi: {
+    'demo.webhook': 'Webhook', 'demo.webhook.url': 'Webhook URL (tuỳ chọn)', 'demo.calllog.note': 'Call log chỉ được ghi khi có storage hoặc webhook (hoặc code của bạn nghe event calllog).',
     'nav.features': 'Tính năng', 'nav.start': 'Bắt đầu nhanh', 'nav.storage': 'Lưu trữ', 'nav.versions': 'Phiên bản',
     'nav.changelog': 'Thay đổi', 'nav.demo': 'Demo', 'nav.docs': 'Tài liệu',
     'hero.title': 'Gọi điện trên trình duyệt chỉ với một file',
@@ -80,6 +82,7 @@ window.I18N = {
     'demo.incoming': 'Cuộc gọi đến từ', 'demo.calling': 'Đang gọi', 'demo.incall': 'Đang nói chuyện với',
   },
   ja: {
+    'demo.webhook': 'Webhook', 'demo.webhook.url': 'Webhook URL（任意）', 'demo.calllog.note': '通話ログは、ストレージまたは Webhook を設定したとき（またはコードが calllog イベントを受け取るとき）だけ記録されます。',
     'nav.features': '機能', 'nav.start': 'クイックスタート', 'nav.storage': 'ストレージ', 'nav.versions': 'バージョン',
     'nav.changelog': '変更履歴', 'nav.demo': 'デモ', 'nav.docs': 'ドキュメント',
     'hero.title': 'ファイル1つでブラウザ通話',
@@ -119,6 +122,7 @@ window.I18N = {
     'demo.incoming': '着信：', 'demo.calling': '発信中：', 'demo.incall': '通話中：',
   },
   ko: {
+    'demo.webhook': 'Webhook', 'demo.webhook.url': 'Webhook URL (선택)', 'demo.calllog.note': '통화 기록은 스토리지나 웹훅을 설정했을 때(또는 코드에서 calllog 이벤트를 받을 때)만 기록됩니다.',
     'nav.features': '기능', 'nav.start': '빠른 시작', 'nav.storage': '저장소', 'nav.versions': '버전',
     'nav.changelog': '변경 내역', 'nav.demo': '데모', 'nav.docs': '문서',
     'hero.title': '파일 하나로 브라우저 통화',
@@ -158,6 +162,7 @@ window.I18N = {
     'demo.incoming': '수신 전화:', 'demo.calling': '발신 중:', 'demo.incall': '통화 중:',
   },
   zh: {
+    'demo.webhook': 'Webhook', 'demo.webhook.url': 'Webhook URL（可选）', 'demo.calllog.note': '只有设置了存储或 Webhook（或代码监听 calllog 事件）时才会记录通话日志。',
     'nav.features': '功能', 'nav.start': '快速开始', 'nav.storage': '存储', 'nav.versions': '版本',
     'nav.changelog': '更新日志', 'nav.demo': '在线演示', 'nav.docs': '文档',
     'hero.title': '一个文件实现浏览器通话',
@@ -214,6 +219,7 @@ window.I18N = {
     document.documentElement.lang = I.lang;
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = I.t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = I.t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = I.t(el.dataset.i18nTitle); el.setAttribute('aria-label', el.title); });
     document.dispatchEvent(new CustomEvent('i18n'));
   };
   I.mount = (select) => {

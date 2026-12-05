@@ -4,12 +4,14 @@ import Callpack from '../src/sdk-callpack.js';
 import { statusFromCause, STATUS } from '../src/sdk/sdk-calllog.js';
 import { requireLib } from '../src/sdk/sdk-loader.js';
 import { createFakeJsSIP, message } from './helpers/fake-jssip.js';
+import { resolveWebhook, sendWebhook, slackText } from '../src/sdk/sdk-webhook.js';
 
 const SIP = { uri: 'sip:101@pbx.test', password: 'secret', sockets: ['wss://pbx.test:7443'] };
 
-async function started(options = {}) {
+async function started(options = {}, { calllog = true } = {}) {
   const JsSIP = createFakeJsSIP();
   const phone = new Callpack({ sip: SIP, libs: { JsSIP }, ...options });
+  if (calllog) phone.on('calllog', () => {}); // call logs are built only when something uses them
   await phone.start();
   return { phone, JsSIP, ua: JsSIP.agents[0] };
 }
@@ -255,5 +257,90 @@ describe('microphone (requestMedia)', () => {
       if (saved) Object.defineProperty(globalThis, 'navigator', saved);
       else delete globalThis.navigator;
     }
+  });
+});
+
+describe('call log only when used (storage, webhook or calllog handler)', () => {
+  test('nothing configured → no header capture, no record, no calllog work', async () => {
+    const { phone } = await started({ calllog: { captureHeaders: ['X-Record-Id'] } }, { calllog: false });
+    assert.equal(phone.isCalllogEnabled(), false);
+    const session = phone.call('0900000000');
+    session.emit('progress', { originator: 'remote', response: message({ 'X-Record-Id': 'r-1' }) });
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    assert.equal(phone.getSession(), null, 'the line is free again');
+    let late = null;
+    phone.on('calllog', (r) => (late = r)); // handler added after the call: that call is not recorded
+    assert.equal(late, null);
+  });
+
+  test('a calllog handler, a storage or a webhook turns it on', async () => {
+    const a = (await started({}, { calllog: false })).phone;
+    a.on('calllog', () => {});
+    assert.equal(a.isCalllogEnabled(), true);
+    const b = (await started({ webhook: 'https://hooks.example.com/x' }, { calllog: false })).phone;
+    assert.equal(b.isCalllogEnabled(), true);
+    const c = (await started({ storage: { connect: async () => {}, save: async () => {}, name: 'mine' } }, { calllog: false })).phone;
+    assert.equal(c.isCalllogEnabled(), true);
+  });
+});
+
+describe('webhook', () => {
+  test('resolveWebhook: string or object, url required', () => {
+    assert.equal(resolveWebhook(null), null);
+    assert.deepEqual(resolveWebhook('https://h/x'), { url: 'https://h/x', format: 'json' });
+    assert.equal(resolveWebhook('https://hooks.slack.com/services/T/B/x').format, 'slack');
+    assert.throws(() => resolveWebhook({ url: 'https://h/x', format: 'xml' }), /format/);
+    assert.throws(() => resolveWebhook({ headers: {} }), /url is required/);
+  });
+
+  test('sendWebhook posts JSON (custom body and headers), non-2xx rejects', async () => {
+    const seen = [];
+    const ok = async (url, init) => (seen.push([url, init]), { ok: true, status: 200 });
+    const cfg = { url: 'https://h/x', headers: { Authorization: 'Bearer t' }, body: (r) => ({ text: `call ${r.remote}` }) };
+    assert.equal(await sendWebhook(cfg, { remote: '090' }, ok), 200);
+    assert.equal(seen[0][0], 'https://h/x');
+    assert.equal(seen[0][1].method, 'POST');
+    assert.equal(seen[0][1].headers['Content-Type'], 'application/json');
+    assert.equal(seen[0][1].headers.Authorization, 'Bearer t');
+    assert.deepEqual(JSON.parse(seen[0][1].body), { text: 'call 090' });
+    await assert.rejects(sendWebhook({ url: 'https://h/x' }, {}, async () => ({ ok: false, status: 500 })), /HTTP 500/);
+  });
+
+  test('finished call → webhook event "sent" with the record', async () => {
+    const saved = globalThis.fetch;
+    const posted = [];
+    globalThis.fetch = async (url, init) => (posted.push(JSON.parse(init.body)), { ok: true, status: 204 });
+    try {
+      const { phone } = await started({ webhook: 'https://hooks.example.com/calls' }, { calllog: false });
+      const sent = new Promise((resolve) => phone.once('webhook', resolve));
+      const session = phone.call('0911000111');
+      session.emit('ended', { originator: 'local', cause: 'Terminated' });
+      const ev = await sent;
+      assert.equal(ev.type, 'sent');
+      assert.equal(ev.status, 204);
+      assert.equal(posted[0].remote, '0911000111');
+      assert.equal(ev.record.remote, '0911000111');
+    } finally {
+      globalThis.fetch = saved;
+    }
+  });
+});
+
+describe('webhook – Slack', () => {
+  test('slack: form "payload" with a readable text, no-cors (no preflight), status 0', async () => {
+    const seen = [];
+    const cfg = resolveWebhook('https://hooks.slack.com/services/T0/B0/abc');
+    const record = { direction: 'outgoing', remote: '0983211849', remote_name: '', status: 'answered', duration: 90, local: '1007@pbx', start: 0, cause: '' };
+    const status = await sendWebhook(cfg, record, async (url, init) => (seen.push(init), { ok: false, status: 0, type: 'opaque' }));
+    assert.equal(status, 0);
+    assert.equal(seen[0].mode, 'no-cors');
+    assert.equal(seen[0].headers['Content-Type'], 'application/x-www-form-urlencoded');
+    const payload = JSON.parse(decodeURIComponent(seen[0].body.replace(/^payload=/, '')));
+    assert.match(payload.text, /↗ outgoing \*0983211849\* · answered · 1:30 · 1007@pbx/);
+  });
+
+  test('slackText for a missed incoming call shows the cause', () => {
+    const t = slackText({ direction: 'incoming', remote: '090', remote_name: 'An', status: 'missed', cause: 'Canceled', local: '101@x', start: 0 });
+    assert.match(t, /:x: ↙ incoming \*090 \(An\)\* · missed · Canceled/);
   });
 });

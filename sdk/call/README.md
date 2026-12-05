@@ -68,6 +68,28 @@ connectButton.onclick = async () => {
 };
 ```
 
+## Call log: only when you use it
+
+A call log record is built only when something uses it: a `storage`, a `webhook`, or an `on('calllog')` handler
+registered before the call. With none of them, the SDK captures no SIP header and keeps nothing per call.
+
+```js
+new Callpack({
+  sip,
+  webhook: 'https://example.com/calllogs',                       // POST the record as JSON
+  // webhook: { url, headers: { Authorization: 'Bearer …' }, body: (r) => ({ text: `${r.remote} ${r.status}` }) },
+});
+phone.on('webhook', (e) => console.log(e.type, e.status || e.error));
+```
+
+The browser sends the request, so the endpoint must allow CORS for your page (`Access-Control-Allow-Origin` and
+`Access-Control-Allow-Headers: Content-Type`).
+
+**Slack**: an incoming webhook URL (`https://hooks.slack.com/services/…`) is detected automatically (`format: 'slack'`):
+the SDK posts a one-line message such as `↗ outgoing *0983211849* · answered · 1:30`. Slack does not answer CORS, so
+this is a no-cors post – delivered, but the `webhook` event reports `status: 0`. Keep the URL private: anyone who has it
+can post to the channel.
+
 ## Call log storage (optional)
 
 | `storage` | Where records go | Loads |
@@ -143,12 +165,12 @@ Your own adapter: `{ name, connect(), save(record), get(id), list({ limit }), fi
 `call(target, { extraHeaders, media })`, `answer()`, `reject(statusCode)`, `hangup()`, `hold()`, `unhold()`,
 `mute()`, `unmute()`, `isMuted()`, `sendDTMF(tones)`, `transfer(target)`, `getSession()`, `getUA()`,
 `setStorage(spec)`, `getStorage()`, `saveCalllog(record)`, `getCalllog(id)`, `listCalllogs()`, `findCalllogs()`,
-`requestMedia(constraints)`, `hasMedia()`, `releaseMedia()`,
+`requestMedia(constraints)`, `hasMedia()`, `releaseMedia()`, `isCalllogEnabled()`,
 `configure(options)`, `destroy()`, `on/once/off(event, handler)`.
 
 Events: `connecting`, `connected`, `disconnected`, `registered`, `unregistered`, `registrationFailed`,
 `incoming`, `outgoing`, `progress`, `accepted`, `confirmed`, `ended`, `failed`, `hold`, `unhold`, `muted`,
-`unmuted`, `newDTMF`, `refer`, `track`, `message`, `calllog`, `storage`, `media`, `error`.
+`unmuted`, `newDTMF`, `refer`, `track`, `message`, `calllog`, `storage`, `media`, `webhook`, `error`.
 
 ## Development
 
