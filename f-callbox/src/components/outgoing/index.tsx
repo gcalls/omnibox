@@ -11,7 +11,7 @@ import { ReactComponent as Setting } from '../../icons/setting.svg';
 import { ReactComponent as Up } from '../../icons/up-arrow.svg';
 import TermsOverlay from '../termsOverlay';
 import { LoginStatus, UserInfo, AgentInfo } from "../../types/index";
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../../lib/toasts';
 import AgentStatus from "../../components/agent/agentStatus";
 
 
