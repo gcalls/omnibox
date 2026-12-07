@@ -57,6 +57,15 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/@(favicon.ico|favicon.png|logo192.png|logo512.png|manifest.json)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "rewrites": [

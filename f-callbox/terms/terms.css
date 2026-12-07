@@ -30,6 +30,10 @@ body.terms-page {
 .terms-bar { position: sticky; top: 0; z-index: 10; background: var(--terms-brand); color: #fff;
   box-shadow: 0 2px 10px rgba(0,0,0,.15); }
 .terms-bar-in { max-width: 820px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+.terms-left { display: flex; align-items: center; gap: 6px; }
+.terms-back { color: #fff; text-decoration: none; font-size: 22px; line-height: 1; width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; }
+.terms-back:hover { background: rgba(255,255,255,.15); }
 .terms-brand { color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; }
 /* Menu ☰ thả xuống thay cho dãy link tràn dòng (không cần JS) */
 .terms-menu { position: relative; }
@@ -47,6 +51,7 @@ body.terms-page {
 .terms-wrap { max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
 .terms-doc { background: var(--terms-card); border: 1px solid var(--terms-border); border-radius: 16px; padding: 28px 28px 20px; }
 .terms-doc h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; color: var(--terms-accent); }
+.terms-doc h2, .terms-doc h1 { scroll-margin-top: 72px; }
 .terms-doc h2 { font-size: 20px; margin: 30px 0 8px; }
 .terms-doc h3 { font-size: 17px; margin: 20px 0 6px; }
 .terms-doc .terms-meta { color: var(--terms-muted); font-size: 14px; margin-bottom: 20px; }
@@ -58,4 +63,5 @@ body.terms-page {
 .terms-todo { background: #fff3bf; color: #3a2e00; padding: 0 2px; border-radius: 3px; }
 .terms-footer { margin-top: 20px; color: var(--terms-muted); font-size: 13px; text-align: center; }
 .terms-footer a { color: var(--terms-muted); }
+.terms-contact { line-height: 1.8; }
 @media (max-width: 600px) { .terms-doc { padding: 20px 16px; border-radius: 12px; } .terms-doc h1 { font-size: 24px; } }
