@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ReactComponent as Question } from '../../icons/note.svg';
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../../lib/toasts';
 import { apiIntegration2, createContact, createSMSLogs, getSMSTemplates, searchContact, sendSMSVietGuy } from '../../services/gcalls.service';
 import { gdebug } from '../../lib/gdebug';
 import { gConst } from '../../lib/gConst';
