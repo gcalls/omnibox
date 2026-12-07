@@ -32,6 +32,22 @@ DOCS = [
 ]
 
 
+# Thông tin liên hệ chỉ đặt một chỗ: mục Contact (id="contact") cuối mỗi tài liệu.
+CONTACT = ('<p class="terms-contact"><strong>{{legalName}}</strong><br>{{address}}<br>'
+           'Email: <a href="mailto:{{privacyEmail}}">{{privacyEmail}}</a><br>'
+           'Phone: <a href="tel:{{phone}}">{{phone}}</a><br>'
+           'Website: <a href="{{website}}">{{website}}</a></p>')
+
+
+def with_contact(body, org):
+    block = CONTACT
+    if "TODO" in str(org.get("address", "")):
+        block = block.replace("{{address}}<br>", "")
+    if 'id="contact"' not in body:
+        body += '\n<h2 id="contact">Contact</h2>\n{{contact}}'
+    return body.replace("{{contact}}", block)
+
+
 def fill(text, org):
     def sub(m):
         k = m.group(1)
@@ -46,7 +62,6 @@ def page(title, body, org, current):
     items = "".join(f'<a href="{link(d)}"{" aria-current=\"page\"" if d == current else ""}>{t}</a>' for d, t in DOCS)
     e = lambda k: html.escape(str(org.get(k, "")))
     # Trường còn TODO không đưa ra footer công khai
-    addr = "" if "TODO" in str(org.get("address", "")) else f" · {e('address')}"
     home = f"{BASE}" if BASE else "index.html"
     return f"""<!doctype html>
 <html lang="en">
@@ -54,7 +69,8 @@ def page(title, body, org, current):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#673ab7">
-<link rel="icon" href="{"/" if BASE else ""}favicon.ico">
+<link rel="icon" href="{"/" if BASE else ""}favicon.ico?v=omnibox" sizes="any">
+<link rel="icon" type="image/png" href="{"/" if BASE else ""}favicon.png?v=omnibox">
 <title>{html.escape(title)} – {e('appName')}</title>
 <meta name="description" content="{html.escape(title)} for {e('appName')}, provided by {e('legalName')}.">
 <link rel="stylesheet" href="{BASE}terms.css">
@@ -62,7 +78,8 @@ def page(title, body, org, current):
 </head>
 <body class="terms-page">
 <header class="terms-bar"><div class="terms-bar-in">
-<a class="terms-brand" href="{home}">{e('brandName')} · Legal</a>
+<div class="terms-left"><a class="terms-back" href="{"/" if BASE else e('website')}" data-terms-back aria-label="Back to {e('appName')}" title="Back to {e('appName')}">&#8592;</a>
+<a class="terms-brand" href="{home}">{e('brandName')} · Legal</a></div>
 <details class="terms-menu"><summary aria-label="Policies"><span></span><span></span><span></span></summary>
 <nav class="terms-menu-list">{items}</nav></details>
 </div></header>
@@ -70,8 +87,14 @@ def page(title, body, org, current):
 <main class="terms-doc" data-terms-rendered="1">
 {body}
 </main>
-<footer class="terms-footer">{e('legalName')}{addr} · <a href="mailto:{e('privacyEmail')}">{e('privacyEmail')}</a> · <a href="tel:{e('phone')}">{e('phone')}</a></footer>
+<footer class="terms-footer">© {e('brandName')} · <a href="#contact">Contact</a></footer>
 </div>
+<script>
+// Nút ←: trong callbox (iframe) thì đóng lớp điều khoản, không tải lại ứng dụng; mở trực tiếp thì về ứng dụng.
+document.querySelector("[data-terms-back]").addEventListener("click", function (ev) {{
+  if (window.parent !== window) {{ ev.preventDefault(); window.parent.postMessage({{ type: "CLOSE_TERMS" }}, "*"); }}
+}});
+</script>
 </body>
 </html>
 """
@@ -94,11 +117,11 @@ def main():
     os.makedirs(out, exist_ok=True)
 
     for name, title in DOCS:
-        body = fill(open(os.path.join(HERE, "docs", f"{name}.html"), encoding="utf-8").read(), org)
+        body = fill(with_contact(open(os.path.join(HERE, "docs", f"{name}.html"), encoding="utf-8").read(), org), org)
         open(os.path.join(out, f"{name}.html"), "w", encoding="utf-8").write(page(title, body, org, name))
     items = "".join(f'<li><a href="{link(d)}">{t}</a></li>' for d, t in DOCS)
     index = f"<h1>Legal</h1><p class=\"terms-meta\">{{{{appName}}}} by {{{{legalName}}}} · Effective {{{{effectiveDate}}}}</p><ul>{items}</ul>"
-    open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(page("Legal", fill(index, org), org, "index"))
+    open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(page("Legal", fill(with_contact(index, org), org), org, "index"))
 
     for f in ("terms.js", "terms.css"):
         shutil.copy(os.path.join(HERE, f), out)
