@@ -1,0 +1,194 @@
+# =====================================================================================
+#  CI/CD f-callbox/ → call.gcalls.co (Firebase Hosting, site omnibox-515602 – cùng site đang host terms).
+#  BUILD MỘT LẦN trên dev, dùng lại tới production. Mọi thay đổi vào dev / test / main đều qua PR (ruleset).
+#
+#    dev  ─merge─►  giải mã 1config (production) → npm ci → craco build → terms/build.py → build/terms
+#                   → build/build.json (cây f-callbox/, commit) → artifact "callbox" (90 ngày)
+#     │ PR dev → test  (branch-flow.yml: cần bản build dev khớp mã nguồn f-callbox/)
+#    test ─merge─►  KHÔNG build: tải artifact của lần build dev khớp cây f-callbox/ → channel "test" (preview,
+#                   30 ngày) → XOÁ artifact. Lưu ý: đăng nhập Keycloak chỉ chạy trên domain đã khai báo ở auth.gcalls.co.
+#     │ PR test → main
+#    main ─merge─►  KHÔNG build: preview "test" phải đúng cây f-callbox/ của main (build.json) → hosting:clone test → live
+#                   (call.gcalls.co; terms.gcalls.co chuyển hướng 301 sang call.gcalls.co ở cấp domain).
+#
+#  Cấu hình: f-callbox/1config.tar.gpg – env/production.env (.env), json/servers.json, firebase.env (project, site,
+#    WIF) – giải mã bằng secret DUY NHẤT của repo ONECONFIG_GPG_PASSPHRASE (f-callbox/scripts/ci-1config.sh).
+#  Đăng nhập Google: Workload Identity Federation (OIDC, không có khoá) – play-publisher@omnibox-515602.
+#  Gọi điện: sdk-callpack tải từ CDN sdk.gcalls.co (REACT_APP_SDK_CALLPACK_URL), không build vào callbox.
+# =====================================================================================
+name: f-callbox
+
+on:
+  push:
+    branches: [dev, test, main]
+    paths:
+      - "f-callbox/**"
+      - ".github/workflows/f-callbox.yml"
+  workflow_dispatch:   # chỉ dùng trên dev: build lại (vd. artifact đã hết hạn / đã bị xoá)
+
+concurrency:
+  group: f-callbox-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write          # test: đọc lần chạy dev, tải + xoá artifact
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+  FIREBASE_TOOLS: firebase-tools@15
+
+jobs:
+  # ============================== dev: build ==============================
+  build:
+    name: Build callbox
+    if: github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: f-callbox
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: f-callbox/package-lock.json
+      - name: Cấu hình (1config → .env, src/config/servers.json)
+        run: bash scripts/ci-1config.sh production
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Build (CRA 4 + craco)
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider   # webpack 4 trên Node ≥ 17
+          CI: "false"                               # cảnh báo ESLint cũ không làm hỏng build
+          GENERATE_SOURCEMAP: "false"
+        run: npx craco build
+      - name: Terms → build/terms
+        run: python3 terms/build.py --out build/terms
+      - name: build.json
+        run: |
+          printf '{"tree":"%s","commit":"%s","built_at":"%s","sdk":"%s"}\n' \
+            "$(git rev-parse HEAD:f-callbox)" "$GITHUB_SHA" "$(date -u +%FT%TZ)" \
+            "$(grep -E '^REACT_APP_SDK_CALLPACK_URL=' .env | cut -d= -f2-)" > build/build.json
+          cat build/build.json
+      - name: Dọn 1config
+        if: always()
+        run: bash scripts/ci-1config.sh --clean
+      - uses: actions/upload-artifact@v5
+        with:
+          name: callbox
+          path: f-callbox/build
+          retention-days: 90
+          include-hidden-files: false
+      - name: Summary
+        run: |
+          {
+            echo "### callbox – build dev"
+            echo "- Cây f-callbox/: \`$(git rev-parse HEAD:f-callbox)\`"
+            echo "- sdk-callpack: \`$(jq -r .sdk build/build.json)\`"
+            echo "- Artifact \`callbox\` – PR dev → test để deploy preview."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================== test: preview ==============================
+  preview:
+    name: Preview (Firebase channel test)
+    if: github.ref_name == 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write      # đọc lần chạy dev, tải + xoá artifact
+      id-token: write     # OIDC → Workload Identity Federation
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tìm bản build trên dev
+        id: find
+        run: bash f-callbox/scripts/ci-find-build.sh --artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: callbox
+          path: f-callbox/build
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Cấu hình Firebase (f-callbox/1config.tar.gpg)
+        id: cfg
+        run: bash f-callbox/scripts/ci-1config.sh --firebase
+      - name: Đăng nhập Google (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - name: Deploy preview (channel test, 30 ngày)
+        id: deploy
+        working-directory: f-callbox
+        run: |
+          npx -y "$FIREBASE_TOOLS" target:apply hosting call "$FIREBASE_SITE" --project "$FIREBASE_PROJECT" >/dev/null
+          out="$(npx -y "$FIREBASE_TOOLS" hosting:channel:deploy test --only call --expires 30d --project "$FIREBASE_PROJECT" --json)"
+          url="$(echo "$out" | jq -r '.result | to_entries[0].value.url // empty')"
+          [ -n "$url" ] || { echo "$out"; echo "::error::Không lấy được URL preview"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "✔ Preview: $url"
+      - name: Xoá artifact đã deploy
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ steps.find.outputs.artifact_id }}"
+      - name: Summary
+        run: |
+          {
+            echo "### callbox – preview (test)"
+            echo "- ${{ steps.deploy.outputs.url }}"
+            echo "- Terms: ${{ steps.deploy.outputs.url }}/terms"
+            echo "- Bản build dev #${{ steps.find.outputs.run_number }} (${{ steps.find.outputs.sha }})"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dọn 1config
+        if: always()
+        run: bash f-callbox/scripts/ci-1config.sh --clean
+
+  # ============================== main: production ==============================
+  release:
+    name: Production (call.gcalls.co)
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write     # OIDC → Workload Identity Federation
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Cấu hình Firebase (f-callbox/1config.tar.gpg)
+        id: cfg
+        run: bash f-callbox/scripts/ci-1config.sh --firebase
+      - name: Đăng nhập Google (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - name: Preview "test" khớp mã nguồn main
+        working-directory: f-callbox
+        run: |
+          want="$(git rev-parse HEAD:f-callbox)"
+          url="$(npx -y "$FIREBASE_TOOLS" hosting:channel:list --site "$FIREBASE_SITE" --project "$FIREBASE_PROJECT" --json \
+                 | jq -r '.result.channels[] | select(.name | endswith("/channels/test")) | .url')"
+          [ -n "$url" ] || { echo "::error::Chưa có preview channel test – merge PR dev → test trước"; exit 1; }
+          got="$(curl -fsS "$url/build.json" | jq -r .tree)"
+          [ "$got" = "$want" ] || { echo "::error::Preview test ($got) khác mã nguồn main ($want) – merge dev → test lại"; exit 1; }
+          echo "✔ Preview test khớp cây f-callbox/ $want"
+      - name: Production (clone test → live)
+        run: npx -y "$FIREBASE_TOOLS" hosting:clone "$FIREBASE_SITE:test" "$FIREBASE_SITE:live" --project "$FIREBASE_PROJECT"
+      - name: Summary
+        run: |
+          {
+            echo "### callbox – production"
+            echo "- $PUBLIC_URL (terms: $PUBLIC_URL/terms)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dọn 1config
+        if: always()
+        run: bash f-callbox/scripts/ci-1config.sh --clean
