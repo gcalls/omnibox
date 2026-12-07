@@ -155,6 +155,7 @@ const REACT_NATIVE = {
     SAVE_MOBILE_LOCAL_STORAGE: 'SAVE_MOBILE_LOCAL_STORAGE',
     PHONE_NUMBER : 'phoneNumber',
     SETUP_ANDROID_SPEAKER_OFF: 'SETUP_ANDROID_SPEAKER_OFF',
+    DEFAULT_MOBILE_DOMAIN : 'https://mobile.gcalls.co', // dùng khi chưa có gcalls-server (lần đầu mở domain mới)
     PHONE_RECEIVED : 'PHONE_RECEIVED', // xác nhận đã nhận số tel: từ app Omnibox (shell-mobile)
     SETUP_ANDROID_SPEAKER_ON: 'SETUP_ANDROID_SPEAKER_ON',
 };
