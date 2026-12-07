@@ -842,3 +842,15 @@ html.standalone #root {
   transform: translateZ(0); /* các phần tử position:fixed bám theo khung */
   background: var(--background);
 }
+
+/* Bảng thông tin đang mở (isShow): giãn khung, bảng trắng phủ tới đáy */
+html.standalone.standalone-wide #root {
+  width: min(96vw, 1400px);
+  height: 94vh;
+  max-height: 94vh;
+  padding-bottom: 0;
+}
+html.standalone.standalone-wide #root > div { height: 100%; }
+html.standalone.standalone-wide #tableInfo .h-500px,
+html.standalone.standalone-wide #tableInfo iframe { height: 100%; }
+html.standalone.standalone-wide #keypad { align-self: flex-start; }
