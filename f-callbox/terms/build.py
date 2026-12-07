@@ -6,6 +6,7 @@ cho store phải là bản tĩnh. Bản nhúng động cho app khác dùng terms
 
   python3 build.py                                  # dùng org.json
   python3 build.py --org other-org.json --out ../public/terms
+  python3 build.py --out ../build/terms --base /terms/   # bản host trên call.gcalls.co/terms
   python3 build.py --set appName="My App" --set legalName="My Co."   # ghi đè từng trường
 
 Kết quả: <out>/index.html, <out>/<tài liệu>.html, kèm terms.js, terms.css, org.json, docs/ (để chính
@@ -14,6 +15,11 @@ bản host cũng dùng được làm nguồn nhúng).
 import argparse, html, json, os, re, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+BASE = ""  # --base /terms/ → link tuyệt đối, không đuôi .html (đúng cả khi mở /terms không có dấu /)
+
+
+def link(d):
+    return f"{BASE}{d}" if BASE else f"{d}.html"
 DOCS = [
     ("privacy-policy", "Privacy Policy"),
     ("terms-of-service", "Terms of Service"),
@@ -37,7 +43,7 @@ def fill(text, org):
 
 
 def page(title, body, org, current):
-    nav = "".join(f'<a href="{d}.html"{" aria-current=\"page\"" if d == current else ""}>{t}</a>' for d, t in DOCS)
+    nav = "".join(f'<a href="{link(d)}"{" aria-current=\"page\"" if d == current else ""}>{t}</a>' for d, t in DOCS)
     e = lambda k: html.escape(str(org.get(k, "")))
     return f"""<!doctype html>
 <html lang="en">
@@ -46,7 +52,8 @@ def page(title, body, org, current):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} – {e('appName')} by {e('brandName')}</title>
 <meta name="description" content="{html.escape(title)} for {e('appName')}, provided by {e('legalName')}.">
-<link rel="stylesheet" href="terms.css">
+<link rel="stylesheet" href="{BASE}terms.css">
+<script type="speculationrules">{{"prerender":[{{"where":{{"href_matches":"{BASE}*"}},"eagerness":"moderate"}}]}}</script>
 </head>
 <body class="terms-page">
 <div class="terms-wrap">
@@ -65,8 +72,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--org", default=os.path.join(HERE, "org.json"))
     ap.add_argument("--out", default=os.path.join(HERE, "..", "public", "terms"))
+    ap.add_argument("--base", default="", help="tiền tố URL khi host, vd. /terms/")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     a = ap.parse_args()
+    global BASE
+    BASE = a.base
     org = json.load(open(a.org, encoding="utf-8"))
     for kv in a.set:
         k, v = kv.split("=", 1)
@@ -77,7 +87,7 @@ def main():
     for name, title in DOCS:
         body = fill(open(os.path.join(HERE, "docs", f"{name}.html"), encoding="utf-8").read(), org)
         open(os.path.join(out, f"{name}.html"), "w", encoding="utf-8").write(page(title, body, org, name))
-    items = "".join(f'<li><a href="{d}.html">{t}</a></li>' for d, t in DOCS)
+    items = "".join(f'<li><a href="{link(d)}">{t}</a></li>' for d, t in DOCS)
     index = f"<h1>Legal</h1><p class=\"terms-meta\">{{{{appName}}}} by {{{{legalName}}}} · Effective {{{{effectiveDate}}}}</p><ul>{items}</ul>"
     open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(page("Legal", fill(index, org), org, "index"))
 
