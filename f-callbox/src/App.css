@@ -822,3 +822,21 @@ div.swal2-loader {
   width: 3.2em;
   height: 3.2em;
 }
+/* Mở trực tiếp trên desktop (call.gcalls.co / terms.gcalls.co): giữ kích thước như iframe callbox */
+html.standalone body {
+  background: #eceff3;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+html.standalone #root {
+  width: 380px;
+  height: min(640px, 100vh);
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+  transform: translateZ(0); /* các phần tử position:fixed bám theo khung */
+  background: var(--background);
+}
