@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './Login.css';
 import { login } from '../../../services/gcalls.service';
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../../../lib/toasts';
 import { keycloakForRealm } from '../../../services/keycloak';
 import { gdebug } from '../../../lib/gdebug';
 // import config from '../../../config.json';
@@ -100,14 +100,7 @@ function LoginForm({closeLogin }: Props) {
   }  
 
   const handleLoginKeycloak = async (event : any) => {
-    Swal.fire({
-      allowOutsideClick: false,
-      allowEscapeKey: false,
-      showConfirmButton: false,
-      timer: 120000,
-    })
-
-    Swal.showLoading()
+    /* không hiện spinner chờ (theo yêu cầu) */
     // -------------------------------------------------------
     event.preventDefault();
 

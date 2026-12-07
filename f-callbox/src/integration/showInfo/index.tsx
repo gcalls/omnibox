@@ -1,7 +1,7 @@
 import { faClone, faEye, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React, { useEffect, useState } from 'react';
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../../lib/toasts';
 import { gdebug } from '../../lib/gdebug';
 import { apiIntegration, apiIntegration2, createContact, searchContact2, updateContact } from '../../services/gcalls.service';
 import { handleDuration } from '../../services/sharedFunction';

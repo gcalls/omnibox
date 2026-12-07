@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../lib/toasts';
 import Outbound from './outgoing';
 
 import jsQR from 'jsqr';
@@ -124,6 +124,7 @@ const SMSCONTAINER: any = SMSBOX;
 
 
 let config = handleConfig(options)
+const CALLBOX_TAB_ID = `${Date.now()}-${Math.random().toString(36).slice(2)}`; // định danh tab cho khoá 1-tab Extension
 const calllog: any = new Calllog(config); // API cũ (logSip, insertCalllog…) – xem src/lib/callpackAdapter.js
 
 
@@ -184,6 +185,7 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
   const [iframeData, setIframeData] = useState<any>();
 
   const [extension, setExtension] = useState<boolean>(false);
+  const extensionRef = useRef<boolean>(false);
   const [delay, setDelay] = useState<boolean>(false);
   // Is session in calling
   const [calling, setCalling] = useState<boolean>(false);
@@ -369,6 +371,29 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
   }
 
 
+
+  // Chỉ 1 tab (cùng trình duyệt, cùng domain callbox) được bật Extension SIP:
+  // tab vừa bật thắng, các tab khác tự unregister và chuyển OFF.
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('gcalls-callbox-extension');
+    ch.onmessage = (ev: MessageEvent) => {
+      if (ev?.data?.type === 'EXTENSION_ON' && ev.data.tab !== CALLBOX_TAB_ID && extensionRef.current) {
+        gdebug(1, 'Extension ON ở tab khác → tắt ở tab này');
+        calllog.unregister();
+        setExtension(false);
+      }
+    };
+    return () => ch.close();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    extensionRef.current = extension;
+    if (!extension || typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('gcalls-callbox-extension');
+    ch.postMessage({ type: 'EXTENSION_ON', tab: CALLBOX_TAB_ID });
+    ch.close();
+  }, [extension]);
 
   const waitFor = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
   useBeforeunload(() => {
@@ -1003,7 +1028,7 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
           message: 'Call is stopped'
         }
         window?.ReactNativeWebView?.postMessage(JSON.stringify(data))
-      }else alert('Call is stopped');
+      }else gdebug(2, 'Call is stopped');
     }
   };
 
@@ -1546,14 +1571,7 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
         localStorage.setItem(gConst.STORAGE_LOGIN_DATE, currentDate);
         // -------------------------------------------------
       } else {
-        Swal.fire({
-          allowOutsideClick: false,
-          allowEscapeKey: false,
-          showConfirmButton: false,
-          timer: 120000,
-        })
-    
-        Swal.showLoading()
+        /* không hiện spinner chờ (theo yêu cầu) */
         setTimeout(() => {
           if (props.handleChangeCallbox) {
             gdebug(3,'Handle change callbox ')
