@@ -395,6 +395,11 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
     ch.close();
   }, [extension]);
 
+  // Mở trực tiếp trên desktop: khi mở bảng thông tin (isShow) thì khung callbox giãn gần hết màn hình
+  useEffect(() => {
+    document.documentElement.classList.toggle('standalone-wide', isShow);
+  }, [isShow]);
+
   const waitFor = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
   useBeforeunload(() => {
 
