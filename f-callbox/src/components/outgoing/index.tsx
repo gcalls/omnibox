@@ -259,7 +259,13 @@ const Outbound: React.FC<Props> = ({
          <div className='w-full h-full flex  row-span-1 flex-auto'>
           <div className='w-full flex grid grid-col-1'>
             <div className='flex w-full flex justify-between'>
-              <div className="text-xl text-white left-7 top-4">{branchName}: {loginStatus.fullname.length > 0 ? loginStatus.fullname : 'Not logged in'}</div>
+              <div className="text-xl text-white left-7 top-4 flex items-center">
+                {branchName}: {loginStatus.fullname.length > 0 ? loginStatus.fullname : 'Not logged in'}
+                {/* Điều khoản & chính sách – mở tab mới để không reload callbox */}
+                <a href={process.env.REACT_APP_TERMS_URL || '/terms'} target="_blank" rel="noopener noreferrer" title="Terms & Policies" aria-label="Terms & Policies" className="ml-2 opacity-70 hover:opacity-100 flex items-center">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                </a>
+              </div>
               {loginStatus.fullname.length > 0 &&
                 <AgentStatus agentInfo={agentInfo} handleChangeAgentStatus={handleChangeAgentStatus}></AgentStatus>
               }
