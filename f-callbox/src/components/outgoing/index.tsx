@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FieldValues, SubmitHandler, useForm } from 'react-hook-form';
 import Switch from 'react-switch';
 import { ReactComponent as Delete } from '../../icons/delete.svg';
@@ -9,6 +9,7 @@ import {ReactComponent as Back } from "../../icons/back.svg";
 import {ReactComponent as Forward} from "../../icons/forward.svg";
 import { ReactComponent as Setting } from '../../icons/setting.svg';
 import { ReactComponent as Up } from '../../icons/up-arrow.svg';
+import TermsOverlay from '../termsOverlay';
 import { LoginStatus, UserInfo, AgentInfo } from "../../types/index";
 import { useToasts } from 'react-toast-notifications';
 import AgentStatus from "../../components/agent/agentStatus";
@@ -89,6 +90,8 @@ const Outbound: React.FC<Props> = ({
   const [isInterval, setIsInterval] = useState<boolean>(false);
   const [checkedDialpad, setCheckedDialpad] = useState<boolean>(true);
   const [branchName, setBranchName] = useState('Gcalls')
+  const [termsOpen, setTermsOpen] = useState<boolean>(false);
+  const closeTerms = useCallback(() => setTermsOpen(false), []);
   
 
   const { handleSubmit, register } = useForm({
@@ -260,11 +263,12 @@ const Outbound: React.FC<Props> = ({
           <div className='w-full flex grid grid-col-1'>
             <div className='flex w-full flex justify-between'>
               <div className="text-xl text-white left-7 top-4 flex items-center">
+                {/* Điều khoản & chính sách – lớp phủ trong ứng dụng, căn trái cùng cột với nút cài đặt */}
+                <button type="button" onClick={() => setTermsOpen(true)} title="Terms & Policies" aria-label="Terms & Policies" className="mr-3 opacity-80 hover:opacity-100 flex items-center focus:outline-none">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                </button>
                 {branchName}: {loginStatus.fullname.length > 0 ? loginStatus.fullname : 'Not logged in'}
-                {/* Điều khoản & chính sách – mở tab mới để không reload callbox */}
-                <a href={process.env.REACT_APP_TERMS_URL || '/terms'} target="_blank" rel="noopener noreferrer" title="Terms & Policies" aria-label="Terms & Policies" className="ml-2 opacity-70 hover:opacity-100 flex items-center">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
-                </a>
+                <TermsOverlay open={termsOpen} onClose={closeTerms} />
               </div>
               {loginStatus.fullname.length > 0 &&
                 <AgentStatus agentInfo={agentInfo} handleChangeAgentStatus={handleChangeAgentStatus}></AgentStatus>

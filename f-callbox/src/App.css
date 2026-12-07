@@ -832,7 +832,9 @@ html.standalone body {
 }
 html.standalone #root {
   width: 380px;
-  height: min(640px, 100vh);
+  height: auto; /* cao vừa nội dung, hết khoảng trống dưới keypad */
+  max-height: 100vh;
+  padding-bottom: 16px;
   position: relative;
   overflow: hidden;
   border-radius: 16px;
