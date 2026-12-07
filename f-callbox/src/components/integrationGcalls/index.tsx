@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import LoginPage from './components/loginPage';
 import InfoPage from './components/infoPage'
 import {getSession} from '../../services/gcalls.service'
-import {useToasts} from "react-toast-notifications"
+import {useToasts} from '../../lib/toasts'
 import { LoginStatus } from '../../types';
 import { isMobile } from '../../lib/gUtils';
 import { gConst } from '../../lib/gConst';

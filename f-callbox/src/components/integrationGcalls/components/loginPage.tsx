@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './Login.css';
 import { login } from '../../../services/gcalls.service';
-import { useToasts } from 'react-toast-notifications';
+import { useToasts } from '../../../lib/toasts';
 import { keycloakForRealm } from '../../../services/keycloak';
 import { gdebug } from '../../../lib/gdebug';
 // import config from '../../../config.json';
