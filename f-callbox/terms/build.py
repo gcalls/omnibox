@@ -43,25 +43,33 @@ def fill(text, org):
 
 
 def page(title, body, org, current):
-    nav = "".join(f'<a href="{link(d)}"{" aria-current=\"page\"" if d == current else ""}>{t}</a>' for d, t in DOCS)
+    items = "".join(f'<a href="{link(d)}"{" aria-current=\"page\"" if d == current else ""}>{t}</a>' for d, t in DOCS)
     e = lambda k: html.escape(str(org.get(k, "")))
+    # Trường còn TODO không đưa ra footer công khai
+    addr = "" if "TODO" in str(org.get("address", "")) else f" · {e('address')}"
+    home = f"{BASE}" if BASE else "index.html"
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#673ab7">
 <title>{html.escape(title)} – {e('appName')} by {e('brandName')}</title>
 <meta name="description" content="{html.escape(title)} for {e('appName')}, provided by {e('legalName')}.">
 <link rel="stylesheet" href="{BASE}terms.css">
 <script type="speculationrules">{{"prerender":[{{"where":{{"href_matches":"{BASE}*"}},"eagerness":"moderate"}}]}}</script>
 </head>
 <body class="terms-page">
+<header class="terms-bar"><div class="terms-bar-in">
+<a class="terms-brand" href="{home}">{e('brandName')} · Legal</a>
+<details class="terms-menu"><summary aria-label="Policies"><span></span><span></span><span></span></summary>
+<nav class="terms-menu-list">{items}</nav></details>
+</div></header>
 <div class="terms-wrap">
-<header class="terms-header"><a href="{e('website')}">{e('brandName')}</a><nav class="terms-nav">{nav}</nav></header>
 <main class="terms-doc" data-terms-rendered="1">
 {body}
 </main>
-<footer class="terms-footer">{e('legalName')} · {fill('{{address}}', org)} · <a href="mailto:{e('privacyEmail')}">{e('privacyEmail')}</a> · {e('phone')}</footer>
+<footer class="terms-footer">{e('legalName')}{addr} · <a href="mailto:{e('privacyEmail')}">{e('privacyEmail')}</a> · <a href="tel:{e('phone')}">{e('phone')}</a></footer>
 </div>
 </body>
 </html>
