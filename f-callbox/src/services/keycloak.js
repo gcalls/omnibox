@@ -25,7 +25,7 @@ if (!serverName) {
 
   
 function keycloakForRealm(realm) {
-    const kcConfig = config[serverName]?.keycloak;
+    const kcConfig = config[serverName || gConst.DEFAULT_MOBILE_DOMAIN]?.keycloak || {};
     const realmName = realm ? realm : "gcalls"
     const opts = {
         "realm": realmName,
