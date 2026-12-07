@@ -14,9 +14,10 @@ let serverName = localStorage.getItem(gConst.STORAGE_GCALLS_SERVER);
 if (!serverName) {
     CDN.getMobileDomain()
       .then(mobileDomain => {
-        serverName = mobileDomain;
         localStorage.setItem(gConst.STORAGE_GCALLS_SERVER, mobileDomain)
-        window.location.reload()
+        // Lần đầu đã chạy với DEFAULT_MOBILE_DOMAIN → chỉ reload khi brand dùng server khác
+        if (mobileDomain !== gConst.DEFAULT_MOBILE_DOMAIN) window.location.reload()
+        serverName = mobileDomain;
       })
       .catch(error => {
         console.error('Error fetching mobile domain:', error);
