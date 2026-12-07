@@ -54,7 +54,8 @@ def page(title, body, org, current):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#673ab7">
-<title>{html.escape(title)} – {e('appName')} by {e('brandName')}</title>
+<link rel="icon" href="{"/" if BASE else ""}favicon.ico">
+<title>{html.escape(title)} – {e('appName')}</title>
 <meta name="description" content="{html.escape(title)} for {e('appName')}, provided by {e('legalName')}.">
 <link rel="stylesheet" href="{BASE}terms.css">
 <script type="speculationrules">{{"prerender":[{{"where":{{"href_matches":"{BASE}*"}},"eagerness":"moderate"}}]}}</script>
