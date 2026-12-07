@@ -1,3 +1,54 @@
-public/
+# =====================================================================================
+#  .gitignore – f-callbox (repo public)
+#  Không bao giờ commit secret, file build/IDE/OS. Secret chỉ lên git dưới dạng 1config.tar.gpg (xem 1config/README.md).
+# =====================================================================================
+
+# 1config – cấu hình & bí mật (chỉ bản mã hoá được commit)
+/1config/
+/1config.tar
+/1config.tar.gz
+/1config.zip
+!/1config.tar.gpg
+
+# 1config – file đã copy ra bởi 1config/cp.sh | cp.ps1 (giữ đồng bộ với bảng MAP)
+/.env
+/wrangler.toml
+/docker-compose.yml
+/local.ini
+/src/config/servers.json
+
+# Secret ở bất kỳ đâu
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*service-account*.json
+
+# Build / phụ thuộc
+node_modules/
+/build/
+/public/terms/
 .firebase/
 firebase-debug.log
+/workers-site/worker/
+.wrangler/
+*.tsbuildinfo
+.eslintcache
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 1config/files/** – tài sản copy ra bởi cp.sh (chưa rõ bản quyền, không đưa lên repo public)
+/src/assets/sounds/
+/src/components/sounds/

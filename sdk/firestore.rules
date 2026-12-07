@@ -1,4 +1,4 @@
-// Firestore Security Rules – project omnibox-515602, database (default), asia-southeast1.
+// Firestore Security Rules – project omnibox-515602, database (default), asia-southeast1 (sdk demo + f-callbox).
 // Bản đang chạy được publish tay trên Firebase Console (CI không deploy rules: service account chỉ có
 // Firebase Hosting Admin). Sửa ở đây rồi dán lại vào Console → Firestore → Rules.
 rules_version = '2';
@@ -12,6 +12,16 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasAll(['_id', 'call_id', 'direction', 'status', 'start', 'end'])
                     && request.resource.data.direction in ['incoming', 'outgoing']
                     && request.resource.data.size() <= 30;
+    }
+
+    // call.gcalls.co (f-callbox) – call log theo SIP domain: sip/<domain>/calllogs/<id> (src/lib/firestoreCalllogs.js).
+    // Giai đoạn debug: trình duyệt chỉ được TẠO, đúng dạng logData của callbox; không đọc, không sửa, không xoá.
+    // Bước sau: custom token từ mobile.gcalls.co để chỉ agent đã đăng nhập mới ghi / đọc được domain của mình.
+    match /sip/{domain}/calllogs/{id} {
+      allow create: if domain.matches('^[a-z0-9.-]+$')
+                    && request.resource.data.keys().hasAll(['_id', 'call_id', 'direction', 'status', 'start', 'end', 'sip_uri'])
+                    && request.resource.data.direction in ['incoming', 'outgoing']
+                    && request.resource.data.size() <= 80;
     }
 
     // Mọi thứ khác: chặn.
