@@ -60,6 +60,10 @@
             <div class="field"><label for="fireCollection" data-i18n="demo.fire.collection">Collection</label><input id="fireCollection" value="calllogs"></div>
           </div>
 
+          <h3 style="margin-top:16px" data-i18n="demo.webhook">Webhook</h3>
+          <div class="field"><label for="webhook" data-i18n="demo.webhook.url">Webhook URL (optional)</label><input id="webhook" placeholder="https://example.com/calllogs" inputmode="url"></div>
+          <p class="muted small" data-i18n="demo.calllog.note">Call logs are recorded only when a storage or a webhook is set.</p>
+
           <label class="check"><input type="checkbox" id="remember"> <span data-i18n="demo.remember">Remember</span></label>
           <div class="callbar" style="margin-top:8px">
             <button class="btn primary" id="connect" type="submit" data-i18n="demo.connect">Connect</button>
@@ -74,6 +78,7 @@
             <span class="status">
               <span class="pill" id="st-ws" data-i18n="st.ws">WebSocket</span>
               <span class="pill" id="st-reg" data-i18n="st.reg">Registered</span>
+              <span class="pill" id="st-mic" data-i18n="st.mic">Mic</span>
               <span class="pill" id="st-storage" data-i18n="st.storage">Storage</span>
               <span class="pill" id="st-call" data-i18n="st.call">Call</span>
             </span>
@@ -83,14 +88,6 @@
             <button class="btn green" id="call" disabled data-i18n="demo.call">Call</button>
           </div>
           <div class="callinfo" id="callinfo"></div>
-          <div class="callbar">
-            <button class="btn green hidden" id="answer" data-i18n="demo.answer">Answer</button>
-            <button class="btn red hidden" id="reject" data-i18n="demo.reject">Reject</button>
-            <button class="btn red" id="hangup" disabled data-i18n="demo.hangup">Hang up</button>
-            <button class="btn" id="mute" disabled data-i18n="demo.mute">Mute</button>
-            <button class="btn" id="hold" disabled data-i18n="demo.hold">Hold</button>
-            <button class="btn" id="transfer" disabled data-i18n="demo.transfer">Transfer</button>
-          </div>
           <div class="keypad" id="keypad"></div>
         </div>
 
@@ -109,6 +106,28 @@
       </div>
     </div>
   </main>
+
+  <!-- Popup cuộc gọi: hiện khi đang gọi / có cuộc đến / đang nói chuyện -->
+  <aside class="callcard hidden" id="callcard" role="dialog" aria-live="polite">
+    <div class="cc-head">
+      <div class="cc-avatar"><span>☎</span></div>
+      <div class="cc-who">
+        <div class="cc-title" id="cc-title"></div>
+        <div class="cc-number" id="cc-number"></div>
+        <div class="cc-timer" id="cc-timer"></div>
+      </div>
+    </div>
+    <div class="cc-actions">
+      <button class="btn" id="mute" disabled data-i18n="demo.mute">Mute</button>
+      <button class="btn" id="hold" disabled data-i18n="demo.hold">Hold</button>
+      <button class="btn" id="transfer" disabled data-i18n="demo.transfer">Transfer</button>
+    </div>
+    <div class="cc-main">
+      <button class="cc-round red" id="hangup" disabled title="Hang up" data-i18n-title="demo.hangup">✆</button>
+      <button class="cc-round red hidden" id="reject" title="Reject" data-i18n-title="demo.reject">✆</button>
+      <button class="cc-round green hidden" id="answer" title="Answer" data-i18n-title="demo.answer">✆</button>
+    </div>
+  </aside>
 
   <audio id="ringtone" loop preload="none"></audio>
   <script src="sdk-callpack.js"></script>
