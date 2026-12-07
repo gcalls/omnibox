@@ -14,9 +14,10 @@ let serverName = localStorage.getItem(gConst.STORAGE_GCALLS_SERVER);
 if (!serverName) {
     CDN.getMobileDomain()
       .then(mobileDomain => {
-        serverName = mobileDomain;
         localStorage.setItem(gConst.STORAGE_GCALLS_SERVER, mobileDomain)
-        window.location.reload()
+        // Lần đầu đã chạy với DEFAULT_MOBILE_DOMAIN → chỉ reload khi brand dùng server khác
+        if (mobileDomain !== gConst.DEFAULT_MOBILE_DOMAIN) window.location.reload()
+        serverName = mobileDomain;
       })
       .catch(error => {
         console.error('Error fetching mobile domain:', error);
@@ -25,7 +26,7 @@ if (!serverName) {
 
   
 function keycloakForRealm(realm) {
-    const kcConfig = config[serverName]?.keycloak;
+    const kcConfig = config[serverName || gConst.DEFAULT_MOBILE_DOMAIN]?.keycloak || {};
     const realmName = realm ? realm : "gcalls"
     const opts = {
         "realm": realmName,
