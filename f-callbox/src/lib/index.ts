@@ -11,9 +11,6 @@ declare global {
   namespace NodeJS {
     interface ProcessEnv {
       REACT_APP_RECORDINGS_DOMAIN?: string;
-      REACT_APP_COUCHDB_USERNAME?: string;
-      REACT_APP_COUCHDB_PASSWORD?: string;
-      REACT_APP_COUCHDB_HOST?: string;
     }
   }
 }
@@ -24,7 +21,6 @@ let mobileUrl: any = process.env["REACT_APP_GCALLS_MOBILE"];
 const config = getConfig();
 
 let serverName: any = localStorage.getItem(gConst.STORAGE_GCALLS_SERVER) ? localStorage.getItem(gConst.STORAGE_GCALLS_SERVER) : mobileUrl;
-const couchdbConfig: any = config[serverName]?.couchdb;
 
 const options: any = {
   eventHandlers: {
@@ -49,13 +45,7 @@ const options: any = {
       audio.play();
     },
   },
-  mediaConstraints: { audio: true, video: false },
-  databaseConfigurations: {
-    db: gConst.COUCHDB_NAME,
-    username: couchdbConfig?.couchdbUser,
-    password: couchdbConfig?.couchdbPassword,
-    host: couchdbConfig?.couchdbHost,
-  }
+  mediaConstraints: { audio: true, video: false }
 
 }
 export { options };

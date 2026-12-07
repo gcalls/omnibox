@@ -30,6 +30,9 @@
     <script type="text/javascript" src="%PUBLIC_URL%/opencti_min.js"></script>
     <script type="text/javascript" src="%PUBLIC_URL%/interaction.js"></script>
     <script type="text/javascript" src="%PUBLIC_URL%/socket.io.js"></script>
+    <!-- sdk-callpack (gọi SIP/WebRTC) từ CDN – ghim phiên bản qua REACT_APP_SDK_CALLPACK_URL (.env). jssip.js / firestore.js
+         được nạp từ cùng thư mục khi cần, không build vào callbox. Xem src/lib/callpackAdapter.js -->
+    <script src="%REACT_APP_SDK_CALLPACK_URL%"></script>
     <title>Callbox by Gcalls</title>
 </head>
 

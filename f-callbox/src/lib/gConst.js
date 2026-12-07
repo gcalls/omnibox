@@ -155,6 +155,7 @@ const REACT_NATIVE = {
     SAVE_MOBILE_LOCAL_STORAGE: 'SAVE_MOBILE_LOCAL_STORAGE',
     PHONE_NUMBER : 'phoneNumber',
     SETUP_ANDROID_SPEAKER_OFF: 'SETUP_ANDROID_SPEAKER_OFF',
+    PHONE_RECEIVED : 'PHONE_RECEIVED', // xác nhận đã nhận số tel: từ app Omnibox (shell-mobile)
     SETUP_ANDROID_SPEAKER_ON: 'SETUP_ANDROID_SPEAKER_ON',
 };
 
@@ -218,9 +219,6 @@ const API_HOOK = {
 
 // ----------------------------------
 
-const COUCHDB = {
-    COUCHDB_NAME : 'calllog-gcalls'
-};
 
 
 const LANGUAGE = {
@@ -251,14 +249,8 @@ const SIP_FIELD = {
 // ----------------------------------
 
 
-// Xoa  REACT_APP_CALLCENTERS_UAT, couchDb UAT o rawservice, sdk sau khi chuyen callbox sang duong CouchDB thanh cong
-// Lam phan nay de config cho 1 so callcenter UAT theo doi traffic, team thay doi neu can
-// Truoc khi lam couchDB cho Omnibox. Ky su co the review luong couchDB o webphone, logstash, rawservice 
+// Call log: Firestore (src/lib/firestoreCalllogs.js) thay cho PouchDB/CouchDB (đã bỏ cả cấu hình UAT CouchDB).
 const REACT_ENV = {
-    REACT_APP_CALLCENTERS_UAT : 'REACT_APP_CALLCENTERS_UAT',
-    REACT_APP_COUCHDB_UAT_HOST : 'REACT_APP_COUCHDB_UAT_HOST',
-    REACT_APP_COUCHDB_UAT_PASSWORD : 'REACT_APP_COUCHDB_UAT_PASSWORD',
-    REACT_APP_COUCHDB_UAT_USERNAME : 'REACT_APP_COUCHDB_UAT_USERNAME',
 }
 
 // ----------------------------------
@@ -346,7 +338,6 @@ export const gConst = {
     ...API_HOOK,
     ...AGENT_STATUS_CODE,
     ...CSS,
-    ...COUCHDB,
     ...CALL_STATUS,
     ...CALL_DIRECTION,
     ...CALL_EVENT,

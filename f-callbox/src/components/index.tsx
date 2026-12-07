@@ -8,8 +8,9 @@ import png from 'png.js';
 import { confirmAlert } from 'react-confirm-alert';
 import 'react-confirm-alert/src/react-confirm-alert.css';
 
+// sdk-callpack nạp từ CDN (public/index.html); lớp adapter giữ nguyên API của SDK cũ – xem src/lib/callpackAdapter.js
 // @ts-ignore
-import Calllog from '@devops_gcalls/gcalls-web-sdk';
+import Calllog from '../lib/callpackAdapter';
 
 
 
@@ -44,16 +45,13 @@ import { CDN } from '../lib/gCdn';
 import { logoutKeycloak, refreshTokenKeycloak } from '../services/keycloak.service';
 
 import host from '../config/host';
-const { recordHost, enablePouchDbLog } = host;
+const { recordHost } = host;
 require('dotenv').config();
 
 declare global {
   namespace NodeJS {
     interface ProcessEnv {
       REACT_APP_RECORDINGS_DOMAIN?: string;
-      REACT_APP_COUCHDB_USERNAME?: string;
-      REACT_APP_COUCHDB_PASSWORD?: string;
-      REACT_APP_COUCHDB_HOST?: string;
     }
   }
 }
@@ -126,7 +124,7 @@ const SMSCONTAINER: any = SMSBOX;
 
 
 let config = handleConfig(options)
-const calllog = new Calllog(config);
+const calllog: any = new Calllog(config); // API cũ (logSip, insertCalllog…) – xem src/lib/callpackAdapter.js
 
 
 
@@ -334,7 +332,6 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
       logData.idCallcenter = localStorage.getItem(gConst.STORAGE_GCALLS_ID_CALLCENTER);
       logData.idAgent =  localStorage.getItem(gConst.STORAGE_GCALLS_ID_AGENT);
       logData.agent_name = userData?.fullName;
-      logData.couchDbName = gConst.COUCHDB_NAME;
       logData.logType = gConst.EXTENSION;
 
 
@@ -357,25 +354,13 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
       let newIframeData: any = Object.assign(iframeData, newUserInfo, newCurrentObject);
 
       saveLogCRM(logData, newIframeData);
-      if(enablePouchDbLog){
-        calllog.insertCalllog(logDataWithUA);
-      }else{
-        postGcallsLog(logDataWithUA);
-      }
-
-
-    }else if (integrator.includes(gConst.DEFAULT) || integrator.includes(gConst.HUBSPOT)){
-      if(enablePouchDbLog){
-        calllog.insertCalllog(logDataWithUA);
-      }else{
-        saveLogCRM(logData, iframeData);
-        postGcallsLog(logDataWithUA);
-      }
-
     }else{
       saveLogCRM(logData, iframeData);
-      postGcallsLog(logDataWithUA);
     }
+    // Call log: mobile.gcalls.co (giữ trong giai đoạn debug) + Firestore (collection theo SIP domain).
+    // PouchDB/CouchDB đã bỏ – trước đây tenant trong REACT_APP_CALLCENTERS_UAT ghi qua CouchDB thay cho 2 lệnh trên.
+    postGcallsLog(logDataWithUA);
+    calllog.insertCalllog(logDataWithUA).catch((error: any) => gdebug(1, 'Firestore calllog', error));
 
 
 
@@ -729,10 +714,55 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
   calllog.setSocketEventHandlers(socketEventHandlers);
 
 
+  // ---------------------------------------------------------------------------------------------
+  // Omnibox ≥ 1.1.0: gọi một số từ link tel: (PowerApps, website trong Safari/Chrome mobile) qua default calling app.
+  // App (shell-mobile/src/App.tsx) có thể khởi động nguội; nó gửi lại số mỗi giây – vừa qua tin "message"
+  // ({ phoneNumber }), vừa qua window.__OMNIBOX_PENDING_CALL__ – cho tới khi callbox xác nhận PHONE_RECEIVED.
+  // Callbox giữ số cho tới khi đã đăng nhập + SIP đã REGISTER rồi mới gọi (tối đa PENDING_DIAL_MS).
+  const PENDING_DIAL_MS = 90 * 1000;
+  const pendingDial = useRef<{ number: string; at: number } | null>(null);
+
+  const receiveOmniboxNumber = (raw: any) => {
+    const w: any = window;
+    const n = String(raw || '').trim();
+    w.__OMNIBOX_PENDING_CALL__ = undefined;
+    if (!n) return;
+    // Xác nhận ngay (kể cả số lặp lại do app gửi lại) để app dừng hàng đợi
+    w?.ReactNativeWebView?.postMessage(JSON.stringify({ type: gConst.PHONE_RECEIVED, phoneNumber: n }));
+    const p = pendingDial.current;
+    if (p && p.number === n && Date.now() - p.at < PENDING_DIAL_MS) return;
+    pendingDial.current = { number: n, at: Date.now() };
+    setNumber(n);
+    gdebug(2, 'Omnibox tel: nhận số', n);
+  };
+
+  useEffect(() => {
+    const tick = () => {
+      const w: any = window;
+      if (typeof w.__OMNIBOX_PENDING_CALL__ === 'string' && w.__OMNIBOX_PENDING_CALL__) {
+        receiveOmniboxNumber(w.__OMNIBOX_PENDING_CALL__);
+      }
+      const p = pendingDial.current;
+      if (!p) return;
+      if (Date.now() - p.at > PENDING_DIAL_MS) {
+        gdebug(1, 'Omnibox tel: hết giờ chờ đăng nhập / REGISTER, không gọi', p.number);
+        pendingDial.current = null;
+        return;
+      }
+      if (extension && calllog.isRegistered() && !calling) {
+        pendingDial.current = null;
+        handleSubmit({ number: p.number });
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [extension, calling, agentInfo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleMobileData = (data : any) => {
 
       if(data?.phoneNumber){
-      setNumber(data.phoneNumber)
+      receiveOmniboxNumber(data.phoneNumber)
     }
 
     if(data?.type == gConst.RELOAD){
@@ -943,7 +973,8 @@ const ComponentsIndex: React.ForwardRefRenderFunction<HandleFunction, Props> = (
     handleAddSipHeader(calllog)
 
     if (extension) {
-      if (!!parrentHost || isMobile(window)) {
+      // Gọi được khi: nhúng trong CRM (parrentHost), trong app Omnibox, hoặc mở trực tiếp (call.gcalls.co, cửa sổ chính)
+      if (!!parrentHost || isMobile(window) || window.top === window) {
 
         let timeout = 0;
         setCalling(true);

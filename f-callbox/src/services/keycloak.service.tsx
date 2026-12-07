@@ -10,7 +10,7 @@ const config = getConfig();
 
 let serverName = localStorage.getItem(gConst.STORAGE_GCALLS_SERVER) ? localStorage.getItem(gConst.STORAGE_GCALLS_SERVER) : process.env["REACT_APP_GCALLS_MOBILE"];
 
-const kcConfig = config[serverName]?.keycloak;
+const kcConfig = config[serverName || ""]?.keycloak;
 
 
 async function loginKeycloak(pUserName:any , pPassword: any) {

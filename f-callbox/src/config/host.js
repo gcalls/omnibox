@@ -2,7 +2,6 @@
 
 import {getConfig} from './configEncrypt';
 import { gConst } from '../lib/gConst';
-import { isCouchDBUAT } from '../lib/gUtils';
 
 const config = getConfig();
 
@@ -15,17 +14,9 @@ const recordHost = config[serverName]?.recordHost;
 
 
 
-let enablePouchDbLog = config[serverName]?.enablePouchDbLog;
-
-if(isCouchDBUAT()){
-    enablePouchDbLog = true;
-
-}
-
 export default { 
     mobileDomain,
     recordHost,
-    enablePouchDbLog
 }
 // module.exports = {
 //     mobileDomain,

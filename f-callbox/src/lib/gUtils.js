@@ -463,29 +463,6 @@ function getFieldFromSipMessage(fieldname, sipData) {
 
 
 // --------------------------------------------------------------------------------------------
-const isCouchDBUAT = () => {
-
-  let gUserData = getGUserData();
-
-
-  let idCallcenters = null
-  let idCallcenter = null
-  if(gUserData && gUserData.idCallcenter){
-    idCallcenter = gUserData.idCallcenter;
-  }
-
-  idCallcenters = process.env[gConst.REACT_APP_CALLCENTERS_UAT];
-
-
-
-  if( idCallcenter && idCallcenters?.includes(idCallcenter)){
-    return true
-  }
-
-  return false
-
-} 
-// --------------------------------------------------------------------------------------------
 
 function handleConfig(pConfig) {
   
@@ -494,15 +471,6 @@ function handleConfig(pConfig) {
 
 
 
-  // Remove sau khi chuyen sang luongcouchDB thanh cong
-  let isUAT = isCouchDBUAT();
-
-  if( isUAT){
-    config.databaseConfigurations.isUAT = true; 
-    config.databaseConfigurations.host = process.env[gConst.REACT_APP_COUCHDB_UAT_HOST];
-    config.databaseConfigurations.password = process.env[gConst.REACT_APP_COUCHDB_UAT_PASSWORD];
-    config.databaseConfigurations.username = process.env[gConst.REACT_APP_COUCHDB_UAT_USERNAME];
-  }
 
   
   if(integratior?.info?.modules){
@@ -524,7 +492,6 @@ export {
   doFormatPhoneNumber,
   doCapitalizeFirstLetter,
   decrypt,
-  isCouchDBUAT,
   infoTableCss,
   isMobile,
   isShowInfotableCss,

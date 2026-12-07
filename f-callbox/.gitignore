@@ -15,8 +15,7 @@
 /wrangler.toml
 /docker-compose.yml
 /local.ini
-/callbox-config.json
-/config.json
+/src/config/servers.json
 
 # Secret ở bất kỳ đâu
 .env

@@ -6,7 +6,7 @@ import { doFormatPhoneNumber, findPropertyInNestedStructure } from '../lib/gUtil
 import host from '../config/host';
 import { gConst } from '../lib/gConst';
 
-const { recordHost, enablePouchDbLog } = host;
+const { recordHost } = host;
 
 let gUserData = localStorage.getItem(gConst.STORAGE_GCALLS_USER);
 gUserData = JSON.parse(gUserData);
@@ -540,8 +540,6 @@ export async function saveLogCRM(calllog, iframeData) {
 
   const calllog_info = { ...calllog };
 
-  let crmLogs = []
-
   // custom function (window.gcallsCustomFunctions) dùng calllog_info
   // gUserData.calllog_info = calllog_info
   // -----------------------------------
@@ -636,19 +634,8 @@ export async function saveLogCRM(calllog, iframeData) {
 
               let templateName = e.templateName;
               let endpointName = e.endpointName;
-
-              if(enablePouchDbLog){
-                let logObj = {
-                  data : data,
-                  templateName : templateName,
-                  endpointName : endpointName
-                }
-  
-                crmLogs.push(logObj)
-              }else{
                 const result = await apiIntegration2(data, templateName, endpointName);
                 gdebug(3,"Create ticket ",result);
-              }
           }
 
 
@@ -687,22 +674,10 @@ export async function saveLogCRM(calllog, iframeData) {
           data = JSON.parse(data);
           let templateName = e.templateName;
           let endpointName = e.endpointName;
-
-          if(enablePouchDbLog){
-            let logObj = {
-              data : data,
-              templateName : templateName,
-              endpointName : endpointName
-            }
-  
-            crmLogs.push(logObj);
-          }else{
             const result = await apiIntegration2(data, templateName, endpointName);
             gdebug(3,"Create ticket ",result);
-          }
         }
 
-        return crmLogs;
       } catch (error) {
         gdebug(1,"Error: ", error);
       }
