@@ -31,7 +31,9 @@
       // Chạy độc lập (không trong iframe, màn hình rộng) → khung điện thoại ở giữa trang.
       if (window.top === window && window.innerWidth >= 600) document.documentElement.classList.add('standalone');
       // Salesforce Open CTI chỉ cần khi nhúng trong iframe (Salesforce), tránh lỗi initialize khi mở trực tiếp.
+      // Ngoài iframe: stub no-op để các lệnh window.sforce.opencti.* không lỗi.
       if (window.top !== window) document.write('<script src="%PUBLIC_URL%/opencti_min.js"><\/script>');
+      else window.sforce = { opencti: new Proxy({}, { get: function () { return function () {}; } }) };
     </script>
     <script type="text/javascript" src="%PUBLIC_URL%/interaction.js"></script>
     <script type="text/javascript" src="%PUBLIC_URL%/socket.io.js"></script>
