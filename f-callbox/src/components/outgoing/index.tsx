@@ -263,11 +263,13 @@ const Outbound: React.FC<Props> = ({
           <div className='w-full flex grid grid-col-1'>
             <div className='flex w-full flex justify-between'>
               <div className="text-xl text-white left-7 top-4 flex items-center">
-                {/* Điều khoản & chính sách – lớp phủ trong ứng dụng, căn trái cùng cột với nút cài đặt */}
-                <button type="button" onClick={() => setTermsOpen(true)} title="Terms & Policies" aria-label="Terms & Policies" className="mr-3 opacity-80 hover:opacity-100 flex items-center focus:outline-none">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
-                </button>
                 {branchName}: {loginStatus.fullname.length > 0 ? loginStatus.fullname : 'Not logged in'}
+                {/* Điều khoản & chính sách: icon góc dưới phải, mở lớp phủ trong ứng dụng */}
+                {!isShow && (
+                  <button type="button" onClick={() => setTermsOpen(true)} title="Terms & Policies" aria-label="Terms & Policies" className="fixed bottom-3 right-3 z-40 opacity-70 hover:opacity-100 focus:outline-none">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                  </button>
+                )}
                 <TermsOverlay open={termsOpen} onClose={closeTerms} />
               </div>
               {loginStatus.fullname.length > 0 &&
@@ -320,10 +322,10 @@ const Outbound: React.FC<Props> = ({
               {' '}
               {!isSettingShow ? isShow ? 
               
-                <Back width="30" height="30" fill="white" /> 
+                <Forward width="30" height="30" fill="white" /> 
               :
                
-                  <Forward width="30" height="30" fill="white" /> 
+                  <Back width="30" height="30" fill="white" /> 
              :
                null}{' '}
             </span> }
