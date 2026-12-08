@@ -1,0 +1,194 @@
+<style>
+	.param-form {
+		padding: 5px;
+	}
+</style>
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#endpoint-add"><i
+		class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="endpoint-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add integrator endpoint</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="endpoint-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="endpoint-add-name">Endpoint name *</label>
+						<input type="text" class="form-control" id="endpoint-add-name"
+							placeholder="search_contact_hubspot">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-add-integrator">Integrator *</label>
+						<input type="text" class="form-control" id="endpoint-add-integrator" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-add-description">Description</label>
+						<textarea class="form-control" id="endpoint-add-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="endpoint-add-url">URL *</label>
+						<input type="text" class="form-control" id="endpoint-add-url"
+							placeholder="https://api.hubapi.com/contacts/v1/search/query">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-add-method">Method *</label>
+						<select id="endpoint-add-method" class="form-control">
+							<option selected value="GET">GET</option>
+							<option value='POST'>POST</option>
+							<option value='PUT'>PUT</option>
+							<option value='PATCH'>PATCH</option>
+							<option value='DELETE'>DELETE</option>
+						</select>
+					</div>
+					<label>Parameters</label>
+					<div class="form-row param-form">
+						<div class="form-group col-md-6">
+							<label>Parameter name</label>
+							<input type="text" class="form-control param-name">
+						</div>
+						<div class="form-group col-md-6">
+							<label>Parameter location</label>
+							<select class="form-control param-location">
+								<option selected value='query'>Query</option>
+								<option value='body'>Body</option>
+								<option value='header'>Header</option>
+								<option value='path'>Path</option>
+							</select>
+						</div>
+					</div>
+					<div class="form-group">
+						<button id="first-param-add" class="btn btn-fab btn-fab-mini btn-success" type="button"><i
+								class="material-icons">add</i></button>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="endpoint-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="endpoint-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update integrator endpoint</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="endpoint-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="endpoint-update-id">
+					<div class="form-group">
+						<label for="endpoint-update-name">Endpoint name *</label>
+						<input type="text" class="form-control" id="endpoint-update-name">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-update-integrator">Integrator *</label>
+						<input type="text" class="form-control" id="endpoint-update-integrator" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-update-description">Description</label>
+						<textarea class="form-control" id="endpoint-update-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="endpoint-update-url">URL *</label>
+						<input type="text" class="form-control" id="endpoint-update-url"
+							placeholder="https://api.hubapi.com/contacts/v1/search/query">
+					</div>
+					<div class="form-group">
+						<label for="endpoint-update-method">Method *</label>
+						<select id="endpoint-update-method" class="form-control">
+							<option selected value="GET">GET</option>
+							<option value='POST'>POST</option>
+							<option value='PUT'>PUT</option>
+							<option value='PATCH'>PATCH</option>
+							<option value='DELETE'>DELETE</option>
+						</select>
+					</div>
+					<label>Parameters</label>
+					<div class="form-group">
+						<button id="second-param-add" class="btn btn-fab btn-fab-mini btn-success" type="button"><i
+								class="material-icons">add</i></button>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="endpoint-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="endpoint-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete integrator endpoint</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="endpoint-delete-id">
+				<p>Are you sure you want to delete this integrator endpoint?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="endpoint-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="endpoint-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<th style="width: 20%;">Endpoint name</th>
+		<th style="width: 10%;">Integrator</th>
+		<th style="width: 10%;">Description</th>
+		<th style="width: 20%;">URL</th>
+		<th style="width: 10%;">Method</th>
+		<th style="width: 20%;">Parameters</th>
+		<th style="width: 10%;">Actions</th>
+	</thead>
+	<tbody>
+		<%  endpoints.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.name%>
+			</td>
+			<td>
+				<%=item.integrator%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<%=item.url%>
+			</td>
+			<td>
+				<%=item.method%>
+			</td>
+			<td>
+				<%  Object.keys(item.parameters).forEach(function (key) { %>
+				<p><%=key%> : <%=item.parameters[key]%></p>
+				<%  }) %>
+			</td>
+			<td>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>

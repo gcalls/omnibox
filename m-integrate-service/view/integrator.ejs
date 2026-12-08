@@ -1,0 +1,175 @@
+<style>
+	.field-form {
+		padding: 5px;
+	}
+</style>
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#integrator-add"><i
+		class="material-icons">add</i>Add</button>
+<div class="modal fade" id="integrator-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add integrator</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="integrator-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="integrator-add-idcallcenter">Callcenter ID *</label>
+						<input type="text" class="form-control" id="integrator-add-idcallcenter" placeholder="xxx">
+					</div>
+					<div class="form-group">
+						<label for="integrator-add-integrator">Integrator *</label>
+						<input type="text" class="form-control" id="integrator-add-integrator" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="integrator-add-host">Host *</label>
+						<input type="text" class="form-control" id="integrator-add-host" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="integrator-add-description">Description</label>
+						<textarea class="form-control" id="integrator-add-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="integrator-add-token">Token</label>
+						<textarea class="form-control" id="integrator-add-token"
+							placeholder="URL get token" rows="3"></textarea>
+					</div>
+					<label>Fields</label>
+					<div class="form-row field-form">
+						<div class="form-group col-md-6">
+							<label>Field name</label>
+							<input type="text" class="form-control field-name">
+						</div>
+						<div class="form-group col-md-6">
+							<label>Field value</label>
+							<input type="text" class="form-control field-value">
+						</div>
+					</div>
+					<div class="form-group">
+						<button id="first-field-add" class="btn btn-fab btn-fab-mini btn-success" type="button"><i
+								class="material-icons">add</i></button>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="integrator-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="integrator-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update integrator</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="integrator-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="integrator-update-id">
+					<div class="form-group">
+						<label for="integrator-update-idcallcenter">Callcenter ID *</label>
+						<input type="text" class="form-control" id="integrator-update-idcallcenter">
+					</div>
+					<div class="form-group">
+						<label for="integrator-update-integrator">Integrator *</label>
+						<input type="text" class="form-control" id="integrator-update-integrator" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="integrator-update-host">Host *</label>
+						<input type="text" class="form-control" id="integrator-update-host" placeholder="hubspot">
+					</div>
+					<div class="form-group">
+						<label for="integrator-update-description">Description</label>
+						<textarea class="form-control" id="integrator-update-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="integrator-update-token">Token</label>
+						<textarea class="form-control" id="integrator-update-token"
+							placeholder="URL get token" rows="3"></textarea>
+					</div>
+					<label>Fields</label>
+					<div class="form-group">
+						<button id="second-field-add" class="btn btn-fab btn-fab-mini btn-success" type="button"><i
+								class="material-icons">add</i></button>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="integrator-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="integrator-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete integrator</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="integrator-delete-id">
+				<p>Are you sure you want to delete this integrator?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="integrator-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="integrator-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<th style="width: 10%;">Callcenter ID</th>
+		<th style="width: 10;">Integrator</th>
+		<th style="width: 20%;">Host</th>
+		<th style="width: 15%;">Description</th>
+		<th style="width: 20%;">Fields</th>
+		<th style="width: 15%;">Token</th>
+		<th style="width: 10%;">Actions</th>
+	</thead>
+	<tbody>
+		<%  integrators.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.integrator%>
+			</td>
+			<td>
+				<%=item.host%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<%  Object.keys(item.fields).forEach(function (key) { %>
+				<p><%=key%> : <%=item.fields[key]%></p>
+				<%  }) %>
+			</td>
+			<td class="integrator-refresh-token">
+				<%=item.token%>
+			</td>
+			<td>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>

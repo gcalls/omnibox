@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<title>Gcalls Integration Management Tools</title>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<%-include('plugins')%>
+	<style>
+		.error {
+			color: red;
+			text-align: left;
+		}
+
+		table tbody {
+			background-color: white;
+		}
+
+		table tbody tr td i.material-icons {
+			cursor: pointer;
+		}
+
+		body>.container {
+			max-width: 90%;
+		}
+	</style>
+</head>
+
+<body>
+
+	<div class="container">
+		<h2>Gcalls Integration Management Tools</h2>
+		<div class="card card-nav-tabs card-plain">
+			<div class="card-header card-header-primary">
+				<div class="nav-tabs-navigation">
+					<div class="nav-tabs-wrapper">
+						<ul class="nav nav-tabs" data-tabs="tabs">
+							<li class="nav-item">
+								<a class="nav-link active" href="#endpoint" data-toggle="tab">Endpoint</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#hubspot" data-toggle="tab">Hubspot</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#nhanh" data-toggle="tab">Nhanh</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#vietguy" data-toggle="tab">Vietguy</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#nexmo" data-toggle="tab">Nexmo</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#fpt" data-toggle="tab">FPT SMS</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#sapo" data-toggle="tab">Sapo</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#mio" data-toggle="tab">Mio</a>
+							</li>
+							<li class="nav-item">
+								<a class="nav-link" href="#integrator" data-toggle="tab">Others</a>
+							</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+			<div class="card-body">
+				<div class="tab-content">
+					<div class="tab-pane active" id="endpoint">
+						<%-include('endpoint')%>
+					</div>
+					<div class="tab-pane" id="hubspot">
+						<%-include('hubspot')%>
+					</div>
+					<div class="tab-pane" id="nhanh">
+						<%-include('nhanh')%>
+					</div>
+					<div class="tab-pane" id="vietguy">
+						<%-include('vietguy')%>
+					</div>
+					<div class="tab-pane" id="nexmo">
+						<%-include('nexmo')%>
+					</div>
+					<div class="tab-pane" id="fpt">
+						<%-include('fpt')%>
+					</div>
+					<div class="tab-pane" id="sapo">
+						<%-include('sapo')%>
+					</div>
+					<div class="tab-pane" id="mio">
+						<%-include('mio')%>
+					</div>
+					<div class="tab-pane" id="integrator">
+						<%-include('integrator')%>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script type="text/javascript" src="/js/endpoint.js"></script>
+	<script type="text/javascript" src="/js/hubspot.js"></script>
+	<script type="text/javascript" src="/js/nhanh.js"></script>
+	<script type="text/javascript" src="/js/vietguy.js"></script>
+	<script type="text/javascript" src="/js/nexmo.js"></script>
+	<script type="text/javascript" src="/js/fpt.js"></script>
+	<script type="text/javascript" src="/js/sapo.js"></script>
+	<script type="text/javascript" src="/js/mio.js"></script>
+	<script type="text/javascript" src="/js/integrator.js"></script>
+
+</body>
+
+</html>
