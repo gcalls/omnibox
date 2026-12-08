@@ -10,6 +10,11 @@ on:
     paths: ['b-omnibox/**', '.github/workflows/b-omnibox.yml']
   workflow_dispatch:
     inputs:
+      task:
+        description: 'deploy = build + deploy; mongo-schema = chỉ đọc schema Mongo (chạy khi cần)'
+        type: choice
+        options: [deploy, mongo-schema]
+        default: deploy
       mode:
         description: 'Môi trường env trong 1config/env'
         default: production
@@ -33,6 +38,7 @@ defaults:
 jobs:
   build:
     name: Build + smoke (local)
+    if: github.event_name == 'push' || inputs.task == 'deploy'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,9 +55,11 @@ jobs:
           [ "$code" = 503 ] || { echo "::error::/{sip}/mobile phải trả 503 (đang chuyển auth), nhận $code"; exit 1; }
 
   mongo-schema:
-    name: Mongo schema (chỉ đọc)
+    name: Mongo schema (chỉ đọc, chạy khi cần)
+    # Chỉ chạy tay: Actions → b-omnibox → Run workflow → task = mongo-schema. Push không chạy job này.
+    # IP runner GitHub thay đổi → Mongo phải whitelist; nếu không, chạy local: bash scripts/mongo-schema.sh
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'mongo-schema'
     runs-on: ubuntu-latest
-    continue-on-error: true   # Mongo chưa mở cho IP runner thì không chặn deploy
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -62,7 +70,7 @@ jobs:
       - name: Đọc MONGO_SRV từ 1config
         run: |
           bash scripts/ci-1config.sh --cloudrun production > /dev/null
-          v=$(sed -n 's/^MONGO_SRV=//p' 1config/env/production.env)
+          v=$(sed -n 's/^MONGO_SRV=//p' "1config/env/${{ inputs.mode || 'production' }}.env")
           echo "::add-mask::$v"; echo "MONGO_SRV=$v" >> "$GITHUB_ENV"
       - name: Liệt kê database / collection / trường
         run: node scripts/mongo-schema.js > /tmp/mongo-schema.md && head -c 60000 /tmp/mongo-schema.md >> "$GITHUB_STEP_SUMMARY"

@@ -32,5 +32,7 @@ npm ci && npm start             # http://localhost:8080/healthz
 
 Push `dev-1.0.0-backend` (đổi `b-omnibox/**`) → build + smoke local → image **public** `ghcr.io/gcalls/b-omnibox:<sha>`
 (Cloud Run kéo trực tiếp, không cần Artifact Registry; image không chứa bí mật) → `gcloud run deploy b-omnibox` → smoke `/healthz`.
-Job `mongo-schema` (chỉ đọc, không chặn deploy) liệt kê database/collection/trường → artifact `mongo-schema`.
+Đọc schema Mongo **khi cần** (không chạy theo push):
+- local, trên máy đã whitelist IP ở Mongo: `npm run mongo-schema` (hỏi passphrase) → `mongo-schema.md`
+- hoặc GitHub: Actions → b-omnibox → Run workflow → `task = mongo-schema` → artifact `mongo-schema` (IP runner phải được whitelist)
 Secret GitHub duy nhất: `ONECONFIG_GPG_PASSPHRASE`; đăng nhập Google bằng WIF (service account dùng chung).
