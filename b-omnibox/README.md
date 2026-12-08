@@ -30,6 +30,7 @@ npm ci && npm start             # http://localhost:8080/healthz
 
 ## CI/CD
 
-Push `dev-1.0.0-backend` (đổi `b-omnibox/**`) → build + smoke local → image Artifact Registry
-(`asia-southeast1-docker.pkg.dev/omnibox-515602/omnibox/b-omnibox`) → `gcloud run deploy b-omnibox` → smoke `/healthz`.
+Push `dev-1.0.0-backend` (đổi `b-omnibox/**`) → build + smoke local → image **public** `ghcr.io/gcalls/b-omnibox:<sha>`
+(Cloud Run kéo trực tiếp, không cần Artifact Registry; image không chứa bí mật) → `gcloud run deploy b-omnibox` → smoke `/healthz`.
+Job `mongo-schema` (chỉ đọc, không chặn deploy) liệt kê database/collection/trường → artifact `mongo-schema`.
 Secret GitHub duy nhất: `ONECONFIG_GPG_PASSPHRASE`; đăng nhập Google bằng WIF (service account dùng chung).
