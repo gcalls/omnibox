@@ -12,7 +12,7 @@ Mọi biến môi trường nằm trong `.env` (danh sách: `.env.example`). Gi�
 gpg --batch --yes --quiet --pinentry-mode loopback --decrypt \
     --passphrase "$ONECONFIG_GPG_PASSPHRASE" 1config.tar.gpg | tar -xz
 npm install
-bash 1config/cp.sh production     # local | production | vn
+bash 1config/cp.sh production     # local | production | vn | onprem-nguoidonghanh
 npm run dev
 ```
 
