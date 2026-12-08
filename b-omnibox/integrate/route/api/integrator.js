@@ -45,7 +45,7 @@ module.exports = (app) => {
             let integrator = {}
             if(body.idCallcenter){
                 let tokenRedis = await getTokenRedis(`${body.idCallcenter}-${api.idTemplate}`)
-                console.log("token redis", tokenRedis)
+                // không log token ra console (Cloud Logging)
                 if(tokenRedis){
                     body = Object.assign(body, JSON.parse(tokenRedis))
                 }

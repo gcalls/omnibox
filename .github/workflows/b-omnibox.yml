@@ -1,0 +1,92 @@
+# b-omnibox (backend Omnibox: mobile + integrate) → Cloud Run (omnibox-515602, asia-southeast1)
+# Secret GitHub duy nhất: ONECONFIG_GPG_PASSPHRASE. Mọi cấu hình khác trong b-omnibox/1config.tar.gpg.
+# Đăng nhập Google bằng Workload Identity Federation (không có khoá service account).
+name: b-omnibox
+
+on:
+  push:
+    branches: [dev-1.0.0-backend]
+    paths: ['b-omnibox/**', '.github/workflows/b-omnibox.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Môi trường env trong 1config/env'
+        default: production
+
+concurrency:
+  group: b-omnibox-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # OIDC → WIF
+
+env:
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+
+defaults:
+  run:
+    working-directory: b-omnibox
+
+jobs:
+  build:
+    name: Build + smoke (local)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: npm ci (root + integrate + mobile)
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Chạy server + /healthz
+        run: |
+          PORT=8080 node index.js > /tmp/server.log 2>&1 &
+          BASE_URL=http://localhost:8080 node scripts/smoke.js || { tail -50 /tmp/server.log; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/gcalls.vn/mobile/session)
+          [ "$code" = 503 ] || { echo "::error::/{sip}/mobile phải trả 503 (đang chuyển auth), nhận $code"; exit 1; }
+
+  deploy:
+    name: Cloud Run
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Giải mã 1config (cloudrun.env + env YAML)
+        id: cfg
+        run: bash scripts/ci-1config.sh --cloudrun "${{ github.event.inputs.mode || 'production' }}"
+      - name: Đăng nhập Google (WIF)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build + push image (Artifact Registry)
+        id: img
+        run: |
+          reg="${{ steps.cfg.outputs.gcp_region }}-docker.pkg.dev"
+          img="$reg/${{ steps.cfg.outputs.gcp_project }}/${{ steps.cfg.outputs.ar_repo }}/${{ steps.cfg.outputs.image }}:${GITHUB_SHA::12}"
+          gcloud auth configure-docker "$reg" --quiet
+          docker build --build-arg GIT_COMMIT="$GITHUB_SHA" -t "$img" .
+          docker push "$img"
+          echo "image=$img" >> "$GITHUB_OUTPUT"
+      - name: Deploy Cloud Run
+        id: run
+        run: |
+          gcloud run deploy "${{ steps.cfg.outputs.run_service }}" \
+            --project "${{ steps.cfg.outputs.gcp_project }}" --region "${{ steps.cfg.outputs.gcp_region }}" \
+            --image "${{ steps.img.outputs.image }}" --port 8080 \
+            --env-vars-file /tmp/b-omnibox-env.yaml \
+            --min-instances "${{ steps.cfg.outputs.min_instances }}" --max-instances "${{ steps.cfg.outputs.max_instances }}" \
+            --no-cpu-throttling --allow-unauthenticated --quiet
+          url=$(gcloud run services describe "${{ steps.cfg.outputs.run_service }}" --project "${{ steps.cfg.outputs.gcp_project }}" --region "${{ steps.cfg.outputs.gcp_region }}" --format='value(status.url)')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### b-omnibox → $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke (Cloud Run)
+        run: BASE_URL="${{ steps.run.outputs.url }}" node scripts/smoke.js
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean

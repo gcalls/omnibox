@@ -92,4 +92,5 @@ schedule.refreshAll();
 fpt.refreshAll();
 integrator.refreshAll();
 restore3rd.check3rdLog();
-app.listen(port, () => console.log(`Integration manager listening on port ${port}`));
+// b-omnibox/src/server.js gắn app này vào prefix /:sipDomain; chạy riêng: node index.js
+export default app;

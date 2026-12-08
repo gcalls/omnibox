@@ -58,7 +58,7 @@ let mailHostConfig = {
   },
   tls: { rejectUnauthorized: false },
 };
-console.log(mailHostConfig);
+console.log("SMTP:", mailHostConfig.host, mailHostConfig.port); // không log user/pass
 var smtp = nodemailer.createTransport(mailHostConfig);
 
 smtp.verify(function (error, success) {

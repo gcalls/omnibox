@@ -1,6 +1,0 @@
-node_modules/
-yarn.lock
-.env
-1config/
-1config.tar*
-.env.example

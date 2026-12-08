@@ -472,7 +472,7 @@ const handleEndpoint2 = async (templateName, endpointName, param, versionSchema)
         let integrator = {}
         if(body.idCallcenter){
             let tokenRedis = await getTokenRedis(`${body.idCallcenter}-${api.idTemplate}`)
-            console.log("token redis", tokenRedis)
+            // không log token ra console (Cloud Logging)
             if(tokenRedis && isJSON(tokenRedis)){ 
                 body = Object.assign(body, JSON.parse(tokenRedis))
             }
@@ -492,7 +492,7 @@ const handleEndpoint2 = async (templateName, endpointName, param, versionSchema)
             }else{
                 console.log("no replace_field_names.access_token")
             }
-            console.log("post-processing token redis", tokenRedis)
+            // không log token ra console (Cloud Logging)
             // if (integrator.fields.domain === process.env.TEST_INTEGRATOR_FIELDS_DOMAIN ) integrator.fields.domain = process.env.TEST_INSTANCE_URL_FIELDS_DOMAIN
             body = Object.assign({
                 ...integrator.fields,
