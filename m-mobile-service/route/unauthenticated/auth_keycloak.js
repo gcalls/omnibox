@@ -31,6 +31,3 @@ module.exports = (app, logger) => {
   //-------------------------------------------------------------------------------------------------------
   app.use(router);
 };
-
-// /auth/admin/realms/gcallstest/users/f6a7f25c-9da6-440b-8924-43adbdf1a116/execute-actions-email
-// /admin/realms/gcallstest/users/f6a7f25c-9da6-440b-8924-43adbdf1a116/execute-actions-emai
