@@ -1,0 +1,159 @@
+# =====================================================================================
+#  CI/CD b-omnibox/ (backend Omnibox: mobile + integrate) → Firebase App Hosting (omnibox-515602, asia-southeast1).
+#  Giống f-callbox: mọi thay đổi vào dev / test / main đều qua PR (branch-flow.yml). App Hosting tự build từ
+#  source nên dùng CỔNG CÂY MÃ NGUỒN thay cho artifact (scripts/ci-find-run.sh: git tree hash của b-omnibox/).
+#
+#    dev-1.0.0-backend / dev ─push─►  Build + smoke (local): npm ci → chạy server → /healthz
+#     │ PR dev → test
+#    test ─merge─►  cổng: dev đã "Build + smoke (local)" đúng cây b-omnibox/ → deploy backend b-omnibox-test → /healthz
+#     │ PR test → main
+#    main ─merge─►  cổng: test đã "Deploy test (b-omnibox-test)" đúng cây b-omnibox/ → deploy backend b-omnibox
+#                   (integrate.gcalls.co) → /healthz
+#
+#  Cấu hình: b-omnibox/1config.tar.gpg – apphosting.env (project, backend, region, runConfig, WIF) + env/<mode>.env
+#    (bí mật: Mongo Atlas, token… → env của apphosting.yaml SINH lúc deploy; không Secret Manager, không commit).
+#    Secret DUY NHẤT của repo: ONECONFIG_GPG_PASSPHRASE. Đăng nhập Google: WIF – play-publisher@omnibox-515602.
+#  Đọc schema Mongo khi cần: Run workflow → task = mongo-schema (hoặc local: npm run mongo-schema).
+# =====================================================================================
+name: b-omnibox
+
+on:
+  push:
+    branches: [dev-1.0.0-backend, dev, test, main]
+    paths: ['b-omnibox/**', '.github/workflows/b-omnibox.yml']
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'deploy = chạy luồng của nhánh; mongo-schema = chỉ đọc schema Mongo'
+        type: choice
+        options: [deploy, mongo-schema]
+        default: deploy
+      mode:
+        description: 'Môi trường env trong 1config/env'
+        default: production
+
+concurrency:
+  group: b-omnibox-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read     # cổng cây mã nguồn: đọc các lần chạy trước
+  id-token: write   # OIDC → WIF
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+  FIREBASE_TOOLS: firebase-tools@15
+
+defaults:
+  run:
+    working-directory: b-omnibox
+
+jobs:
+  # ============================== dev: build + smoke ==============================
+  build:
+    name: Build + smoke (local)
+    if: (github.ref_name == 'dev' || github.ref_name == 'dev-1.0.0-backend') && (github.event_name == 'push' || inputs.task == 'deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: npm ci (root + integrate + mobile)
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Chạy server + /healthz
+        run: |
+          PORT=8080 node index.js > /tmp/server.log 2>&1 &
+          BASE_URL=http://localhost:8080 node scripts/smoke.js || { tail -50 /tmp/server.log; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/gcalls.vn/mobile/session)
+          [ "$code" = 503 ] || { echo "::error::/{sip}/mobile phải trả 503 (đang chuyển auth), nhận $code"; exit 1; }
+      - name: Summary
+        run: echo "### b-omnibox – build dev · cây \`$(git rev-parse HEAD:b-omnibox)\` – PR dev → test để deploy b-omnibox-test" >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================== test / main: deploy ==============================
+  deploy:
+    name: ${{ github.ref_name == 'main' && 'Deploy production (b-omnibox)' || 'Deploy test (b-omnibox-test)' }}
+    if: (github.ref_name == 'test' || github.ref_name == 'main') && (github.event_name == 'push' || inputs.task == 'deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Cổng cây mã nguồn
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            bash scripts/ci-find-run.sh test "Deploy test (b-omnibox-test)"
+          else
+            bash scripts/ci-find-run.sh dev "Build + smoke (local)" || bash scripts/ci-find-run.sh dev-1.0.0-backend "Build + smoke (local)"
+          fi
+      - name: Chặn commit nhầm apphosting.yaml (chứa bí mật)
+        run: |
+          if git ls-files --error-unmatch apphosting.yaml >/dev/null 2>&1; then
+            echo "::error::b-omnibox/apphosting.yaml không được commit – CI tự sinh từ 1config"; exit 1
+          fi
+      - name: Giải mã 1config → apphosting.yaml
+        id: cfg
+        run: |
+          backend=b-omnibox; [ "$GITHUB_REF_NAME" = main ] || backend=b-omnibox-test
+          bash scripts/ci-1config.sh --apphosting "${{ inputs.mode || 'production' }}" "$backend"
+          jq --arg b "$backend" '.apphosting[0].backendId = $b' firebase.json > /tmp/fb.json && mv /tmp/fb.json firebase.json
+      - name: Đăng nhập Google (WIF)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_service_account }}
+      - name: Tạo backend nếu chưa có
+        run: |
+          fb="npx -y $FIREBASE_TOOLS --project ${{ steps.cfg.outputs.firebase_project }} --non-interactive"
+          if ! $fb apphosting:backends:get "${{ steps.cfg.outputs.backend_id }}" >/dev/null 2>&1; then
+            $fb apphosting:backends:create --backend "${{ steps.cfg.outputs.backend_id }}" \
+              --primary-region "${{ steps.cfg.outputs.backend_region }}" --root-dir /
+          fi
+      - name: Deploy (source → Cloud Build → App Hosting)
+        run: npx -y "$FIREBASE_TOOLS" deploy --only "apphosting:${{ steps.cfg.outputs.backend_id }}" --project "${{ steps.cfg.outputs.firebase_project }}" --non-interactive --force
+      - name: Smoke /healthz
+        run: |
+          uri=$(npx -y "$FIREBASE_TOOLS" apphosting:backends:get "${{ steps.cfg.outputs.backend_id }}" --project "${{ steps.cfg.outputs.firebase_project }}" --json \
+                | python3 -c "import json,sys;d=json.load(sys.stdin)['result'];d=d[0] if isinstance(d,list) else d;print(d.get('uri') or d.get('url') or '')")
+          case "$uri" in http*) ;; *) uri="https://$uri";; esac
+          echo "### b-omnibox → ${{ steps.cfg.outputs.backend_id }}: $uri" >> "$GITHUB_STEP_SUMMARY"
+          BASE_URL="$uri" node scripts/smoke.js
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean
+
+  # ============================== khi cần: schema Mongo ==============================
+  mongo-schema:
+    name: Mongo schema (chỉ đọc, chạy khi cần)
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'mongo-schema'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: npm ci (root)
+        run: npm ci --omit=dev --no-audit --no-fund --ignore-scripts
+      - name: Đọc MONGO_SRV từ 1config
+        run: |
+          bash scripts/ci-1config.sh --decrypt
+          v=$(sed -n 's/^MONGO_SRV=//p' "1config/env/${{ inputs.mode || 'production' }}.env")
+          echo "::add-mask::$v"; echo "MONGO_SRV=$v" >> "$GITHUB_ENV"
+      - name: Liệt kê database / collection / trường
+        run: node scripts/mongo-schema.js > /tmp/mongo-schema.md && head -c 60000 /tmp/mongo-schema.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: mongo-schema
+          path: /tmp/mongo-schema.md
+          if-no-files-found: ignore
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/ci-1config.sh --clean

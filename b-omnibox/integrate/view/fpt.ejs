@@ -1,0 +1,205 @@
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#fpt-add"><i
+		class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="fpt-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add SMS FPT API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="fpt-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="fpt-add-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="fpt-add-idcallcenter" placeholder="aaaaaaaaaa">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-client-id">Client ID *</label>
+						<input type="text" class="form-control" id="fpt-add-clientid"
+							placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-client-secret">Client secret *</label>
+						<input type="text" class="form-control" id="fpt-add-clientsecret"
+							placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-session">Session ID *</label>
+						<input type="text" class="form-control" id="fpt-add-sessionid"
+							placeholder="random string. Ex: 789dC4rrr8b88e54f58ece5939f14a">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-scope">Scope *</label>
+						<input type="text" class="form-control" id="fpt-add-scope" placeholder="send_brandname_otp">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-brand">Brand *</label>
+						<input type="text" class="form-control" id="fpt-add-brand" placeholder="Gcalls">
+					</div>
+					<div class="form-group">
+						<label for="fpt-add-description">Description</label>
+						<textarea class="form-control" id="fpt-add-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="fpt-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="fpt-view" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Agents of Gcalls callcenter</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<ul class="list-group"></ul>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="fpt-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update FPT API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="fpt-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="fpt-update-id">
+					<div class="form-group">
+						<label for="fpt-update-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="fpt-update-idcallcenter" disabled>
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-client-id">Client ID *</label>
+						<input type="text" class="form-control" id="fpt-update-clientid"
+							placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-client-secret">Client secret *</label>
+						<input type="text" class="form-control" id="fpt-update-clientsecret"
+							placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-session">Session ID *</label>
+						<input type="text" class="form-control" id="fpt-update-sessionid"
+							placeholder="random string. Ex: 789dC4rrr8b88e54f58ece5939f14a">
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-scope">Scope *</label>
+						<input type="text" class="form-control" id="fpt-update-scope" placeholder="send_brandname_otp">
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-brand">Brand *</label>
+						<input type="text" class="form-control" id="fpt-update-brand" placeholder="Gcalls">
+					</div>
+					<div class="form-group">
+						<label for="fpt-update-description">Description</label>
+						<textarea class="form-control" id="fpt-update-description"
+							placeholder="You can write anything here as notes, e.g. company name" rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="fpt-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="fpt-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete FPT API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="fpt-delete-id">
+				<p>Are you sure you want to delete this FPT API credentials?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="fpt-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="fpt-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<tr>
+			<th style="width: 10%;">Callcenter ID</th>
+			<th style="width: 10%;">Client ID</th>
+			<th style="width: 10%;">Client secret</th>
+			<th style="width: 10%;">Session ID</th>
+			<th style="width: 10%;">Scope</th>
+			<th style="width: 5%;">Brand</th>
+			<th style="width: 10%;">Description</th>
+			<th style="width: 10%;">Access token</th>
+			<th style="width: 10%;">Token retrieved at</th>
+			<th style="width: 10%;">Token renewed at</th>
+			<th style="width: 5%;">Actions</th>
+		</tr>
+	</thead>
+	<tbody>
+		<%  fpts.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.client_id%>
+			</td>
+			<td>
+				<%=item.client_secret%>
+			</td>
+			<td>
+				<%=item.session_id%>
+			</td>
+			<td>
+				<%=item.scope%>
+			</td>
+			<td>
+				<%=item.brand%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<%=item.access_token%>
+			</td>
+			<td>
+				<%=item.retrievedAt%>
+			</td>
+			<td>
+				<%=item.renewedAt%>
+			</td>
+			<td>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>
