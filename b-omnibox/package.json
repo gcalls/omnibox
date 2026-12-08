@@ -11,7 +11,8 @@
     "postinstall": "npm --prefix integrate install --omit=dev --no-audit --no-fund --legacy-peer-deps && npm --prefix mobile install --omit=dev --no-audit --no-fund --legacy-peer-deps",
     "start": "node index.js",
     "smoke": "node scripts/smoke.js",
-    "mongo-schema": "bash scripts/mongo-schema.sh"
+    "mongo-schema": "bash scripts/mongo-schema.sh",
+    "mongo-migrate": "bash scripts/mongo-migrate.sh"
   },
   "dependencies": {
     "babel-core": "^6.26.3",
