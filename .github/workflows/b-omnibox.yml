@@ -1,7 +1,7 @@
-# b-omnibox (backend Omnibox: mobile + integrate) → Cloud Run (omnibox-515602, asia-southeast1)
+# b-omnibox (backend Omnibox: mobile + integrate) → Firebase App Hosting (omnibox-515602, backend b-omnibox)
 # Secret GitHub duy nhất: ONECONFIG_GPG_PASSPHRASE. Mọi cấu hình khác trong b-omnibox/1config.tar.gpg.
 # Đăng nhập Google bằng Workload Identity Federation (không có khoá service account).
-# Image: ghcr.io/gcalls/b-omnibox (PUBLIC – Cloud Run kéo trực tiếp, không cần Artifact Registry; không chứa bí mật).
+# Deploy từ source (firebase-tools ≥ 14.4): env/bí mật lấy từ 1config → apphosting.yaml sinh lúc deploy (không Secret Manager, không commit).
 name: b-omnibox
 
 on:
@@ -26,7 +26,6 @@ concurrency:
 permissions:
   contents: read
   id-token: write   # OIDC → WIF
-  packages: write   # push image lên ghcr.io (GITHUB_TOKEN)
 
 env:
   ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
@@ -69,7 +68,7 @@ jobs:
         run: npm ci --omit=dev --no-audit --no-fund --ignore-scripts
       - name: Đọc MONGO_SRV từ 1config
         run: |
-          bash scripts/ci-1config.sh --cloudrun production > /dev/null
+          bash scripts/ci-1config.sh --decrypt
           v=$(sed -n 's/^MONGO_SRV=//p' "1config/env/${{ inputs.mode || 'production' }}.env")
           echo "::add-mask::$v"; echo "MONGO_SRV=$v" >> "$GITHUB_ENV"
       - name: Liệt kê database / collection / trường
@@ -85,7 +84,7 @@ jobs:
         run: bash scripts/ci-1config.sh --clean
 
   deploy:
-    name: Cloud Run
+    name: Firebase App Hosting
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -93,38 +92,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Giải mã 1config (cloudrun.env + env YAML)
-        id: cfg
-        run: bash scripts/ci-1config.sh --cloudrun "${{ github.event.inputs.mode || 'production' }}"
-      - name: Build + push image (ghcr.io)
-        id: img
+      - name: Chặn commit nhầm apphosting.yaml (chứa bí mật)
         run: |
-          img="${{ steps.cfg.outputs.image }}:${GITHUB_SHA::12}"
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build --build-arg GIT_COMMIT="$GITHUB_SHA" \
-            --label org.opencontainers.image.source="https://github.com/${{ github.repository }}" -t "$img" .
-          docker push "$img"
-          echo "image=$img" >> "$GITHUB_OUTPUT"
+          if git ls-files --error-unmatch apphosting.yaml >/dev/null 2>&1; then
+            echo "::error::b-omnibox/apphosting.yaml không được commit – CI tự sinh từ 1config"; exit 1
+          fi
+      - name: Giải mã 1config → apphosting.yaml
+        id: cfg
+        run: bash scripts/ci-1config.sh --apphosting "${{ inputs.mode || 'production' }}"
       - name: Đăng nhập Google (WIF)
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
           service_account: ${{ steps.cfg.outputs.wif_service_account }}
-      - uses: google-github-actions/setup-gcloud@v2
-      - name: Deploy Cloud Run
-        id: run
+      - name: Tạo backend nếu chưa có
         run: |
-          gcloud run deploy "${{ steps.cfg.outputs.run_service }}" \
-            --project "${{ steps.cfg.outputs.gcp_project }}" --region "${{ steps.cfg.outputs.gcp_region }}" \
-            --image "${{ steps.img.outputs.image }}" --port 8080 \
-            --env-vars-file /tmp/b-omnibox-env.yaml \
-            --min-instances "${{ steps.cfg.outputs.min_instances }}" --max-instances "${{ steps.cfg.outputs.max_instances }}" \
-            --no-cpu-throttling --allow-unauthenticated --quiet
-          url=$(gcloud run services describe "${{ steps.cfg.outputs.run_service }}" --project "${{ steps.cfg.outputs.gcp_project }}" --region "${{ steps.cfg.outputs.gcp_region }}" --format='value(status.url)')
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### b-omnibox → $url" >> "$GITHUB_STEP_SUMMARY"
-      - name: Smoke (Cloud Run)
-        run: BASE_URL="${{ steps.run.outputs.url }}" node scripts/smoke.js
+          fb="npx -y firebase-tools@latest --project ${{ steps.cfg.outputs.firebase_project }} --non-interactive"
+          if ! $fb apphosting:backends:get "${{ steps.cfg.outputs.backend_id }}" >/dev/null 2>&1; then
+            $fb apphosting:backends:create --backend "${{ steps.cfg.outputs.backend_id }}" \
+              --primary-region "${{ steps.cfg.outputs.backend_region }}" --root-dir /
+          fi
+      - name: Deploy (source → Cloud Build → App Hosting)
+        run: npx -y firebase-tools@latest deploy --only "apphosting:${{ steps.cfg.outputs.backend_id }}" --project "${{ steps.cfg.outputs.firebase_project }}" --non-interactive --force
+      - name: Smoke /healthz
+        run: |
+          uri=$(npx -y firebase-tools@latest apphosting:backends:get "${{ steps.cfg.outputs.backend_id }}" --project "${{ steps.cfg.outputs.firebase_project }}" --json | python3 -c "import json,sys;d=json.load(sys.stdin)['result'];d=d[0] if isinstance(d,list) else d;print(d.get('uri') or d.get('url'))")
+          case "$uri" in http*) ;; *) uri="https://$uri";; esac
+          echo "### b-omnibox → $uri" >> "$GITHUB_STEP_SUMMARY"
+          BASE_URL="$uri" node scripts/smoke.js
       - name: Dọn cấu hình đã giải mã
         if: always()
         run: bash scripts/ci-1config.sh --clean
