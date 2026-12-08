@@ -1,0 +1,1437 @@
+swagger: "2.0"
+info:
+  description: "All APIs of Mobile service.<br> APIs are authenticated by `x-sessiontoken` in headers."
+  version: "1.0.0"
+  title: "Gcall 3.1 API"
+host: "mobile.gcalls.co"
+schemes:
+- "https"
+produces:
+- "application/json"
+securityDefinitions:
+  SessionToken:
+    type: apiKey
+    name: x-sessiontoken
+    in: header
+paths:
+  /session:
+    get:  
+      tags:
+      - "User"
+      summary: "get user's session after sign in"
+      description: "for signed in user"
+      operationId: "getSession"
+      security:
+      - SessionToken: []
+      responses:
+        200:
+          description: "sign up successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/User'
+  /signin:
+    post:  
+      tags:
+      - "User"
+      summary: "sign in"
+      description: "sign in, create session, the `result._id` is the session token used for subsequent requests"
+      operationId: "SignIn"
+      security:
+      - SessionToken: []
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "email"
+        in: "formData"
+        description: "user's email"
+        required: true
+        type: "string"
+      - name: "password"
+        in: "formData"
+        description: "user's password"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "sign in successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Session'
+        400:
+          description: "invalid input, user existing"
+          schema:
+            $ref: '#/definitions/Error'
+  /forgetpassword:
+    post:
+      tags:
+      - "ForgetPassword"
+      summary: "Forget Password"
+      description: "send token to user's email"
+      operationId: "createForgetPassword"
+      security:
+      - SessionToken: []
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "email"
+        in: "formData"
+        description: "email of existing user"
+        required: true
+        type: "string"
+      - name: "host"
+        in: "query"
+        description: "host name"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "sign up successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  type: "object"
+                  properties:
+                    token:
+                      type: "string"
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contact:
+    post:
+      tags:
+      - "Contact"
+      summary: "create a contact"
+      description: "create a contact"
+      operationId: "createContact"
+      consumes:
+      - "application/json"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "data"
+        in: "body"
+        description: "attributes of a contact"
+        required: true
+        schema:
+          type: "object"
+          properties:
+            firstName:
+              type: "string"
+            lasttName:
+              type: "string"
+            gender:
+              type: "string"
+            email:
+              type: "string"
+            phone:
+              type: "string"
+            avatar:
+              type: "string"
+      responses:
+        200:
+          description: "create contact successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Contact'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contact/{id}:
+    get:
+      tags:
+      - "Contact"
+      summary: "get a contact"
+      description: "get a contact"
+      operationId: "getContactById"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        description: "id of contact"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "create contact successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Contact'
+    put:
+      tags:
+      - "Contact"
+      summary: "update a contact"
+      description: "update a contact"
+      operationId: "updateContactById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        description: "id of contact"
+        required: true
+        type: "string"
+      - name: "field"
+        in: "formData"
+        description: "attribute of a contact"
+        required: true
+        type: "string"
+      - name: "value"
+        in: "formData"
+        description: "value of a contact"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "update contact successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+    delete:
+      tags:
+      - "Contact"
+      summary: "delete a contact"
+      description: "delete a contact"
+      operationId: "deleteContactById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        description: "id of contact"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "delete contact successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contacts:
+    get:
+      tags:
+      - "Contact"
+      summary: "get many contacts"
+      description: ""
+      operationId: "getManyContacts"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "page"
+        in: "query"
+        required: false
+        description: "the start index of contact collection"
+        type: "integer"
+        default: 1
+        minimum: 1
+      - name: "limit"
+        in: "query"
+        required: false
+        description: "the quantity of contact collection"
+        type: "integer"
+        default: 10
+        minimum: 10
+        maximum: 100
+      - name: "by"
+        in: "query"
+        required: false
+        description: "the condition of contact collection"
+        type: "string"
+        default: "createdAt"
+      - name: "order"
+        in: "query"
+        description: "the order of contact list"
+        required: false
+        type: "string"
+        default: "descending"
+      responses:
+        200:
+          description: "get contacts successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyContactResult'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contacts/search:
+    get:
+      tags:
+      - "Contact"
+      summary: "search contacts"
+      description: "search on: `firstName`, `lastName`, `email`, `phone`. Return 50 contacts."
+      operationId: "searchContacts"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "page"
+        in: "query"
+        required: false
+        description: "the start index of contact collection"
+        type: "integer"
+        default: 1
+      - name: "q"
+        in: "query"
+        required: true
+        description: "keyword to search"
+        type: "string"
+      responses:
+        200:
+          description: "search contacts successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyContactResult'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contact/{idContact}/activity:
+    post:
+      tags:
+      - "Activity"
+      summary: "create an activity"
+      description: "all members can create an activity for a contact<br>
+                  there are 3 types: `note`, `reminder`, `calllog`.<br>
+                  `note`, `reminder` require text not empty, length more than 5<br>
+                  if type=`calllog`, pass createdAt<br>
+                  `body` is according to type<br>
+                  - if `type`=`note`, `body`= `null`<br>
+                  - if `type`=`reminder`, `body` includes: `remindedAgent` (id of reminded agent), `duedate` (deadline), `status` (`checked` or `unchecked`)<br>
+                  - if `type`=`calllog`, `body` includes: `status` (`missed`, `rejected`, `busy`, `connected`, `canceled`, `success`), `direction` (`outgoing`, `incoming`), `source`, `destination`, `start`, `end`, `duration` (default = 0)"
+      operationId: "createActivity"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "idContact"
+        in: "path"
+        description: "id of contact"
+        required: true
+        type: "string"
+      - name: "type"
+        in: "formData"
+        description: "<b>note</b>, <b>reminder</b> or <b>calllog</b>"
+        required: true
+        type: "string"
+      - name: "text"
+        in: "formData"
+        description: "if type=calllog, text can be empty or undefined"
+        required: true
+        type: "string"
+      - name: "remindedAgent"
+        in: "formData"
+        description: "if type=reminder, the id of the reminded agent"
+        required: true
+        type: "string"
+      - name: "duedate"
+        in: "formData"
+        description: "if type=reminder, must be number (milisecond)"
+        required: true
+        type: "integer"
+      - name: "status"
+        in: "formData"
+        description: "if type=calllog, valid values: <b>missed</b>, <b>rejected</b>, <b>busy</b>, <b>connected</b>, <b>wrong-number</b>, <b>disconnected</b>"
+        required: true
+        type: "string"
+      - name: "direction"
+        in: "formData"
+        description: "if type=calllog, valid values: <b>incoming</b>, <b>outgoing</b>"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "create activity successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Activity'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contact/{idContact}/activity/{id}:
+    get:
+      tags:
+      - "Activity"
+      summary: "get an activity by id"
+      description: "get an activity by id"
+      operationId: "getActivityById"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "idContact"
+        in: "path"
+        description: "id of a contact"
+        required: true
+        type: "string"
+      - name: "id"
+        in: "path"
+        description: "id of an activity"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "get activity successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Activity'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+    put:
+      tags:
+      - "Activity"
+      summary: "update an Activity by id"
+      description: "check idContact exists or not.<br>
+                    all attributes are allowed to modify except for: _id, createdAt, updatedAt, type, idContact, creator"
+      operationId: "updateActivityById"
+      consumes:
+      - "application/json"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "idContact"
+        in: "path"
+        description: "id of a contact"
+        required: true
+        type: "string"
+      - name: "id"
+        in: "path"
+        description: "id of an activity"
+        required: true
+        type: "string"
+      - name: "data"
+        in: "body"
+        description: "an object contain key-value of an activity"
+        required: true
+        schema:
+          type: "object"
+          properties:
+            text:
+              type: "string"
+            deleted:
+              type: "string"
+            body.recordUrl:
+              type: "string"
+            body.status:
+              type: "string"
+            body.duration:
+              type: "number"
+            body.direction:
+              type: "string"
+            body.source:
+              type: "string"
+            body.destination:
+              type: "string"
+            body.start:
+              type: "number"
+            body.end:
+              type: "number"
+            body.remindedAgent:
+              type: "string"
+            body.duedate:
+              type: "number"
+      responses:
+        200:
+          description: "update activity successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+    delete:
+      tags:
+      - "Activity"
+      summary: "delete an Activity by id"
+      description: "all members can delete an activity"
+      operationId: "deleteActivityById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "idContact"
+        in: "path"
+        description: "id of a contact"
+        required: true
+        type: "string"
+      - name: "id"
+        in: "path"
+        description: "id of an activity"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "delete activity successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /contact/{idContact}/activities:
+    get:
+      tags:
+      - "Activity"
+      summary: "get many activities"
+      description: "If no `type` parameter, get all types.<br> 
+                    If `type` is passed, valid values: note, calllog, reminder, checked, unchecked, outgoing, incoming; else return `invalid type`.<br>"
+      operationId: "getManyActivityByIdContact"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "idContact"
+        in: "path"
+        description: "id of a contact"
+        required: true
+        type: "string"
+      - name: "from"
+        in: "query"
+        required: false
+        description: "the start of filter by time"
+        type: "integer"
+      - name: "to"
+        in: "query"
+        required: false
+        description: "the end of filter by time"
+        type: "integer"
+      - name: "page"
+        in: "query"
+        required: false
+        description: "the start index of activity collection"
+        type: "integer"
+        default: 1
+        minimum: 1
+      - name: "limit"
+        in: "query"
+        required: false
+        description: "the quantity of activity collection"
+        type: "integer"
+        default: 10
+        minimum: 10
+        maximum: 100
+      - name: "type"
+        in: "query"
+        required: false
+        description: "valid value: `note`, `calllog`, `reminder`, `checked`, `unchecked`, `outgoing`, `incoming`"
+        type: "string"
+      responses:
+        200:
+          description: "get activities successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyActivityResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /activities:
+    get:
+      tags:
+      - "Activity"
+      summary: "get many activities of a callcenter"
+      description: "get many activities of a callcenter"
+      operationId: "getManyActivity"
+      security:
+        - SessionToken: []
+      parameters:
+      - name: "from"
+        in: "query"
+        required: false
+        description: "the start of filter by time"
+        type: "integer"
+      - name: "to"
+        in: "query"
+        required: false
+        description: "the end of filter by time"
+        type: "integer"
+      - name: "page"
+        in: "query"
+        required: false
+        description: "the start index of activity collection"
+        type: "integer"
+        default: 1
+        minimum: 1
+      - name: "limit"
+        in: "query"
+        required: false
+        description: "the quantity of activity collection"
+        type: "integer"
+        default: 10
+        minimum: 10
+        maximum: 100
+      responses:
+        200:
+          description: "get activities successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyActivityResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /calllog:
+    post:  
+      tags:
+      - "CallLog"
+      summary: "create a CallLog"
+      description: "create a CallLog"
+      operationId: "createCallLog"
+      security:
+      - SessionToken: []
+      consumes:
+      - "application/json"
+      parameters:
+      - name: "data"
+        in: "body"
+        description: "attributes of call log"
+        required: true
+        schema:
+          type: "object"
+          properties:
+            direction:
+              type: "string"
+            status:
+              type: "string"
+            source:
+              type: "string"
+            destination:
+              type: "string"
+            start:
+              type: "integer"
+              format: "int64"
+            end:
+              type: "integer"
+              format: "int64"
+            duration:
+              type: "integer"
+              format: "int64"
+            recordUrl:
+              type: "string"
+            idContact:
+              type: "string"
+              description: "optional, for activity"
+            phone:
+              type: "string"
+            browser:
+              type: "string"
+              description: "optional"
+      responses:
+        200:
+          description: "create call log successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/CallLog'
+                activity:
+                  $ref: '#/definitions/Activity'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /calllogs:
+    get:
+      tags:
+      - "CallLog"
+      summary: "get many CallLog"
+      description: "get many CallLog"
+      operationId: "getManyCallLog"
+      security:
+      - SessionToken: []
+      parameters:
+      - name: "idGroup"
+        in: "query"
+        required: false
+        description: "the group of contacts to filter in call logs"
+        type: "string"
+      - name: "idsContact"
+        in: "query"
+        required: false
+        description: "the contacts to filter in call logs"
+        type: "array"
+        items:
+          type: "string"
+      - name: "page"
+        in: "query"
+        required: false
+        description: "the start index of call log collection"
+        type: "integer"
+        default: 1
+        minimum: 1
+        maximum: 20
+      - name: "limit"
+        in: "query"
+        required: false
+        description: "the quantity of call log collection"
+        type: "integer"
+        default: 10
+        minimum: 1
+        maximum: 20
+      responses:
+        200:
+          description: "get call log successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyCallLogResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+  /calllog/{idCalllog}:
+    get:
+      tags:
+      - "CallLog"
+      summary: "get a CallLog by id"
+      description: "get a CallLog by id"
+      operationId: "getCallLogById"
+      security:
+      - SessionToken: []
+      parameters:
+      - name: "idCalllog"
+        in: "path"
+        description: "id of calllog"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "get a CallLog successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/CallLog'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+    put:
+      tags:
+      - "CallLog"
+      summary: "update a CallLog by id"
+      description: "all attributes are allowed to update except for: _id, createdAt, updatedAt"
+      operationId: "updateCallLogById"
+      security:
+      - SessionToken: []
+      consumes:
+      - "application/json"
+      parameters:
+      - name: "idCallcenter"
+        in: "path"
+        description: "id of a callcenter"
+        required: true
+        type: "string"
+      - name: "idCalllog"
+        in: "path"
+        description: "id of calllog"
+        required: true
+        type: "string"
+      - name: "data"
+        in: "body"
+        description: "an object contains key-value of an calllog"
+        required: true
+        schema:
+          type: "object"
+      responses:
+        200:
+          description: "update a CallLog successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+    # For Admin
+    delete:
+      tags:
+      - "CallLog"
+      summary: "delete a CallLog by id"
+      description: "For Admin"
+      operationId: "deleteCallLogById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      security:
+      - SessionToken: []
+      parameters:
+      - name: "idCalllog"
+        in: "path"
+        description: "id of calllog"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "delete a CallLog successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+  /agent/{idUser}:
+    get:
+      tags:
+      - "Agent"
+      summary: "get an agent"
+      description: "get an agent"
+      operationId: "getAgentById"
+      parameters:
+      - name: "idUser"
+        in: "path"
+        description: "id of user join the callcenter"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "get agent successfullly"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/Agent'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "Invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+    put:
+      tags:
+      - "Agent"
+      summary: "Update an existing agent"
+      description: "Update an existing agent"
+      operationId: "updateAgentById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "idUser"
+        in: "path"
+        description: "id of user join the callcenter"
+        required: true
+        type: "string"
+      - in: "formData"
+        name: "field"
+        description: "the attribute of agent need to be updated"
+        required: true
+        type: "string"
+      - in: "formData"
+        name: "value"
+        description: "the value of the attribute"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "update agent successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+    delete:
+      tags:
+      - "Agent"
+      summary: "delete an existing agent"
+      description: "delete an existing agent"
+      operationId: "deleteAgentById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "idUser"
+        in: "path"
+        description: "id of user join the callcenter"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "delete agent successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+  /agents/all:
+    get:
+      tags:
+      - "Agent"
+      summary: "get all agents"
+      description: "For admin"
+      operationId: "getAllAgent"
+      responses:
+        200:
+          description: "get agents successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyAgentResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "Invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+  /roles/all:
+    get:
+      tags:
+      - "Role"
+      summary: "get all roles"
+      description: "For admin"
+      operationId: "getAllRole"
+      responses:
+        200:
+          description: "get roles successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManyRoleResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+  /sipaccount:
+    # For admin
+    post:
+      tags:
+      - "SipAccount"
+      summary: "create a sipaccount"
+      description: "For admin"
+      operationId: "createSipAccount"
+      consumes:
+      - "application/json"
+      parameters:
+      - name: "data"
+        in: "body"
+        description: "attributes of sip account"
+        required: true
+        schema:
+          type: "object"
+          properties:
+            domain:
+              type: "string"
+            extension:
+              type: "string"
+            password:
+              type: "string"
+            proxy:
+              type: "string"
+      responses:
+        200:
+          description: "create sip account successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/SipAccount'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+  /sipaccounts/all:
+    get:
+      tags:
+      - "SipAccount"
+      summary: "get all SipAccount"
+      description: "For admin"
+      operationId: "getAllSipAccount"
+      responses:
+        200:
+          description: "get all SipAccount successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/ManySipAccountResult'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - SessionToken: []
+  /sipaccount/{idSipaccount}:
+    get:
+      tags:
+      - "SipAccount"
+      summary: "get a sipaccount by id"
+      description: "get a sipaccount by id"
+      operationId: "getSipAccountById"
+      parameters:
+      - name: "idSipaccount"
+        in: "path"
+        description: "id of sip account"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "get SipAccount successfully"
+          schema:
+            allOf:
+            - $ref: '#/definitions/Success'
+            - type: "object"
+            - properties:
+                result:
+                  $ref: '#/definitions/SipAccount'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+    put:
+      tags:
+      - "SipAccount"
+      summary: "update a sipaccount by id"
+      description: "only admin can modify this sip account, attributes can be modified: domain, extension, password, proxy"
+      operationId: "updateSipAccountById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "idSipaccount"
+        in: "path"
+        description: "id of SipAccount"
+        required: true
+        type: "string"
+      - name: "field"
+        in: "formData"
+        description: "attribute of a SipAccount"
+        required: true
+        type: "string"
+      - name: "value"
+        in: "formData"
+        description: "value of a SipAccount"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "update SipAccount successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+        400:
+          description: "invalid input"
+          schema:
+            $ref: '#/definitions/Error'
+    delete:
+      tags:
+      - "SipAccount"
+      summary: "delete a sipaccount by id"
+      description: "For admin"
+      operationId: "deleteSipAccountById"
+      consumes:
+      - "application/x-www-form-urlencoded"
+      parameters:
+      - name: "idSipaccount"
+        in: "path"
+        description: "id of SipAccount"
+        required: true
+        type: "string"
+      responses:
+        200:
+          description: "delete SipAccount successfully"
+          schema:
+            $ref: '#/definitions/Success'
+        403:
+          description: "invalid authentication"
+          schema:
+            $ref: '#/definitions/Error'
+definitions:
+  Success:
+    type: "object"
+    properties:
+      success:
+        type: "boolean"
+        example: true
+  ManySipAccountResult:
+    type: "array"
+    items:
+      $ref: "#/definitions/SipAccount"
+  SipAccount:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      domain:
+        type: "string"
+      extension:
+        type: "string"
+      password:
+        type: "string"
+      proxy:
+        type: "string"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  ManyRoleResult:
+    type: "array"
+    items:
+      $ref: "#/definitions/Role"
+  Role:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      name:
+        type: "string"
+      idSip:
+        type: "string"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  ManyAgentResult:
+    type: "array"
+    items:
+      $ref: "#/definitions/Agent"
+  Agent:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      role:
+        type: "string"
+      idSip:
+        type: "string"
+      fullName:
+        type: "string"
+      email:
+        type: "string"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt: 
+        type: "integer"
+        format: "int64"
+  ManyActivityResult:
+    type: "array"
+    items:
+      $ref: '#/definitions/Activity'
+  Activity:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      creator:
+        type: "string"
+      idContact:
+        type: "string"
+      text:
+        type: "string"
+      type:
+        type: "string"
+      body:
+        type: "object"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  ManyContactResult:
+    type: "array"
+    items:
+      $ref: "#/definitions/Contact"
+  Contact:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      firstName:
+        type: "string"
+      lasttName:
+        type: "string"
+      gender:
+        type: "string"
+      email:
+        type: "string"
+      phone:
+        type: "string"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  ManyCallLogResult:
+    type: "array"
+    items:
+      $ref: '#/definitions/CallLog'
+  CallLog:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      direction:
+        type: "string"
+      status:
+        type: "string"
+      duration:
+        type: "integer"
+        format: "int64"
+      source:
+        type: "string"
+      destination:
+        type: "string"
+      start:
+        type: "integer"
+        format: "int64"
+      end:
+        type: "integer"
+        format: "int64"
+      recordUrl:
+        type: "string"
+      browser:
+        type: "string"
+      phone:
+        type: "integer"
+      idContact:
+        type: "string"
+      idAgent:
+        type: "string"
+      deleted:
+        type: "boolean"
+        default: false
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  Callcenter:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      name:
+        type: "string"
+      level:
+        type: "string"
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+      deleted:
+        type: "boolean"
+        default: false
+  User:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      email:
+        type: "string"
+      fullName:
+        type: "string"
+      deleted:
+        type: "string"
+        default: false
+        example: false
+      idCallcenter:
+        type: "string"
+      role:
+        type: "string"
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+      sip:
+        type: "object"
+        description: "in case there is no sipaccount, this is null"
+        properties:
+          _id:
+            type: "string"
+          domain:
+            type: "string"
+          extension:
+            type: "string"
+          password:
+            type: "string"
+          proxy:
+            type: "string"
+          createdAt:
+            type: "integer"
+          updatedAt:
+            type: "integer"
+  Session:
+    type: "object"
+    properties:
+      _id:
+        type: "string"
+      idUser:
+        type: "string"
+      createdAt:
+        type: "integer"
+        format: "int64"
+      updatedAt:
+        type: "integer"
+        format: "int64"
+  Error:
+    type: "object"
+    properties:
+      success:
+        type: "boolean"
+        example: false
+      error:
+        type: "object"
+        properties:
+          message:
+            type: "string"

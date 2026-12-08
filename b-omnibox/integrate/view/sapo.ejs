@@ -1,0 +1,150 @@
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#sapo-add"><i class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="sapo-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add Sapo API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="sapo-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="sapo-add-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="sapo-add-idcallcenter" placeholder="aaaaaaaaaa">
+					</div>
+					<div class="form-group">
+						<label for="sapo-add-tenant">Tenant *</label>
+						<input type="text" class="form-control" id="sapo-add-tenant" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="sapo-add-token">Token *</label>
+						<input type="text" class="form-control" id="sapo-add-token" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="sapo-add-description">Description</label>
+						<textarea class="form-control" id="sapo-add-description" placeholder="You can write anything here as notes, e.g. company name"
+						 rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="sapo-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="sapo-view" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Agents of Gcalls callcenter</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<ul class="list-group"></ul>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="sapo-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update Sapo API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="sapo-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="sapo-update-id">
+					<div class="form-group">
+						<label for="sapo-update-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="sapo-update-idcallcenter" disabled>
+					</div>
+					<div class="form-group">
+						<label for="sapo-update-tenant">Tenant *</label>
+						<input type="text" class="form-control" id="sapo-update-tenant">
+					</div>
+					<div class="form-group">
+						<label for="sapo-update-token">Token *</label>
+						<input type="text" class="form-control" id="sapo-update-token">
+					</div>
+					<div class="form-group">
+						<label for="sapo-update-description">Description</label>
+						<textarea class="form-control" id="sapo-update-description" rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="sapo-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="sapo-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete Sapo API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="sapo-delete-id">
+				<p>Are you sure you want to delete this Sapo API credentials?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="sapo-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="sapo-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<tr>
+			<th style="width: 20%;">Callcenter ID</th>
+			<th style="width: 20%;">Tenant</th>
+			<th style="width: 20%;">Access token</th>
+			<th style="width: 20%;">Description</th>
+			<th style="width: 20%;">Actions</th>
+		</tr>
+	</thead>
+	<tbody>
+		<%  sapos.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.tenant%>
+			</td>
+			<td>
+				<%=item.token%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<i class="material-icons view-btn">view_list</i>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>

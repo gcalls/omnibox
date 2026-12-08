@@ -1,0 +1,6 @@
+node_modules/
+.env
+1config/
+*.log
+mongo-schema*.md
+dump/

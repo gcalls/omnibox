@@ -1,0 +1,47 @@
+# 1config – cấu hình & bí mật (chỉ bản mã hoá được commit, xem README.md)
+/1config/
+/1config.tar
+/1config.tar.gz
+/1config.zip
+!/1config.tar.gpg
+# file đã copy ra bởi 1config/cp.sh | cp.ps1: .env (đã chặn bên dưới)
+*.key
+*.p12
+*service-account*.json
+.DS_Store
+Thumbs.db
+
+node_modules
+logs
+npm-debug.*
+dump.rdb
+.env
+yarn-error.log
+dist
+bin
+.vscode/
+*.log
+*.txt
+*.pem
+
+*npm-debug.log*
+*yarn-debug.log*
+*yarn-error.log*
+*.env*
+
+/*.env
+/*.log
+log/
+data/
+yarn.lock
+.nyc_output/
+coverage/
+data/
+cache/
+.env-temp
+
+# Editor directories and files
+.idea
+
+# mẫu biến môi trường (không chứa giá trị) được commit
+!.env.example
