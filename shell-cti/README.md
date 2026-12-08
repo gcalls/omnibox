@@ -15,7 +15,7 @@ Before integrating Gcalls into Salesforce, ensure that you have the following it
 3. [JSON formatter](https://jsonformatter.org/)
 4. Demo Server
 5. [Demo Portal](https://portal.gcalls.vn/)
-6. [Git repository](https://gitlab.com/gcalls-opensource/gcallsfront)
+6. [Git repository](https://github.com/gcalls/omnibox) (`f-callbox`, `m-integrate-service`)
 ## II. Integration
 To integrate Gcalls into Salesforce, follow these step by step:
   ### 1. Sign up, Login, SOQL Practice
@@ -197,27 +197,10 @@ Login to https://portal.gcalls.vn to access the portal > Customer > Integration 
 5. Iframe : render the UX/UI for objects, the fields of the object you wish to display and load data from the 'Info' section. Please review the topic of [JSON Integration Data](https://docs.gcalls.vn/tech/drafts/json-integration-data) and visit the demo portal to view a sample setup
 6. Fields : Salesforce Account Information
 
-### Step 7: Create an integration folder
-1. Clone the callbox repo repository: 
-	
-```
-$ cd gcallsfront/callbox/src/customCallbox/salesforce
-$ ls
+### Step 7: Custom logic for your integration
 
-Result :
---62e206a54e4a1c0d633bdaea
---6306f68af2566a2336d42117
---63a4269b102e1b9759a12c2b
-
-+ Each integration should have a unique hash name folder
-```
-
-
-2. Create a folder for your Salesforce integration
-- Login to [Salesforce](https://login.salesforce.com/) using the Google Chrome browser.
-```
-crt + shift + j
-```
-
-You will see the name of the integration folder
-
+Callbox no longer ships per-integrator folders (`customCallbox/salesforce/<id>`); custom behaviour is not built into
+`f-callbox`. Configure the integrator on the portal (Step 6: Info, Iframe, data/log functions). Logic that must run on
+the server becomes an integrator endpoint in `m-integrate-service`
+(`/integration/<template>/endpoint/<endpoint>`); logic that must run in the browser is a versioned CDN script that
+callbox loads from the integrator configuration. See `f-callbox/note.md`.

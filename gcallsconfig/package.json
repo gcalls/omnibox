@@ -1,14 +1,12 @@
 {
   "name": "@gcalls/gcallsconfig",
   "version": "1.0.33",
+  "private": true,
   "description": "This is gcalls config",
   "main": "build/index.js",
   "files": [
     "build"
   ],
-  "publishConfig": {
-    "@gcalls:registry": "https://gitlab.com/api/v4/projects/45747975/packages/npm/"
-  },
   "scripts": {
     "dev": "watch 'npm run build' src",
     "build": "webpack build --config ./webpack.config.js",
@@ -35,6 +33,7 @@
   "license": "ISC",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/gcalls/secrets/gcallsconfig.git"
+    "url": "git+https://github.com/gcalls/omnibox.git",
+    "directory": "gcallsconfig"
   }
 }
