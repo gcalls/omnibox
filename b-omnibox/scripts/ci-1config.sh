@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # CI b-omnibox: giải mã 1config.tar.gpg (passphrase = secret ONECONFIG_GPG_PASSPHRASE duy nhất)
-#   bash scripts/ci-1config.sh --apphosting <mode>  → 1config/, ghi apphosting.env ra $GITHUB_OUTPUT,
+#   bash scripts/ci-1config.sh --apphosting <mode> [backend]  → 1config/, ghi apphosting.env ra $GITHUB_OUTPUT
+#                                                    (backend_id = [backend] nếu có, vd. b-omnibox-test),
 #                                                    sinh apphosting.yaml (env từ 1config/env/<mode>.env, KHÔNG commit)
 #   bash scripts/ci-1config.sh --decrypt             → chỉ giải mã 1config/
 #   bash scripts/ci-1config.sh --clean               → xoá 1config/ và apphosting.yaml đã sinh
@@ -16,10 +17,11 @@ decrypt() {
 case "${1:-}" in
   --decrypt) decrypt ;;
   --apphosting)
-    mode="${2:-production}"
+    mode="${2:-production}"; backend="${3:-}"
     decrypt
     while IFS='=' read -r k v; do
       [[ -z "$k" || "$k" == \#* ]] && continue
+      [[ "$k" == BACKEND_ID && -n "$backend" ]] && v="$backend"
       echo "$(echo "$k" | tr 'A-Z' 'a-z')=$v" >> "${GITHUB_OUTPUT:-/dev/stdout}"
     done < 1config/apphosting.env
     # apphosting.yaml: runConfig từ apphosting.env, env từ env/<mode>.env (bỏ PORT – App Hosting tự đặt)
