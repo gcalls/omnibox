@@ -822,3 +822,35 @@ div.swal2-loader {
   width: 3.2em;
   height: 3.2em;
 }
+/* Mở trực tiếp trên desktop (call.gcalls.co / terms.gcalls.co): giữ kích thước như iframe callbox */
+html.standalone body {
+  background: #eceff3;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+html.standalone #root {
+  width: 380px;
+  height: auto; /* cao vừa nội dung, hết khoảng trống dưới keypad */
+  max-height: 100vh;
+  padding-bottom: 16px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+  transform: translateZ(0); /* các phần tử position:fixed bám theo khung */
+  background: var(--background);
+}
+
+/* Bảng thông tin đang mở (isShow): giãn khung, bảng trắng phủ tới đáy */
+html.standalone.standalone-wide #root {
+  width: min(96vw, 1400px);
+  height: 94vh;
+  max-height: 94vh;
+  padding-bottom: 0;
+}
+html.standalone.standalone-wide #root > div { height: 100%; }
+html.standalone.standalone-wide #tableInfo .h-500px,
+html.standalone.standalone-wide #tableInfo iframe { height: 100%; }
+html.standalone.standalone-wide #keypad { align-self: flex-start; }

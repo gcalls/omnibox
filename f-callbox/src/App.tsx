@@ -141,9 +141,11 @@ const App: FC = () => {
 
               // console.log('Location', data, message);
               gdebug(3,'Location ', data, message)
-              if (localStorage.getItem(gConst.STORAGE_PARRENT_HOST_NAME) !== message.location) {
+              // Chỉ reload khi trang cha đổi sang host khác (đổi path/url hoặc thiếu location thì không reload)
+              const prevHost = localStorage.getItem(gConst.STORAGE_PARRENT_HOST_NAME);
+              if (message?.location && prevHost !== message.location) {
                 localStorage.setItem(gConst.STORAGE_PARRENT_HOST_NAME, message.location);
-                window.location.reload();
+                window.location.reload(); // parrentHost được đọc lúc nạp module (index.tsx, function.js)
               }
               // -----------------------------------------------------------
 

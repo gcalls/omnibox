@@ -4,11 +4,12 @@
 <head>
     <meta http-equiv="Content-Security-Policy" content="script-src * 'unsafe-inline' 'unsafe-eval'"" />
     <meta charset="utf-8" />
-    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+    <link rel="icon" href="%PUBLIC_URL%/favicon.ico?v=omnibox" sizes="any" />
+    <link rel="icon" type="image/png" href="%PUBLIC_URL%/favicon.png?v=omnibox" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#673ab7" />
     <meta name="description" content="Web site created using create-react-app" />
-    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png?v=omnibox" />
     <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,300" rel="stylesheet" type="text/css">
 
 
@@ -27,13 +28,20 @@
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
 
-    <script type="text/javascript" src="%PUBLIC_URL%/opencti_min.js"></script>
+    <script>
+      // Chạy độc lập (không trong iframe, màn hình rộng) → khung điện thoại ở giữa trang.
+      if (window.top === window && window.innerWidth >= 600) document.documentElement.classList.add('standalone');
+      // Salesforce Open CTI chỉ cần khi nhúng trong iframe (Salesforce), tránh lỗi initialize khi mở trực tiếp.
+      // Ngoài iframe: stub no-op để các lệnh window.sforce.opencti.* không lỗi.
+      if (window.top !== window) document.write('<script src="%PUBLIC_URL%/opencti_min.js"><\/script>');
+      else window.sforce = { opencti: new Proxy({}, { get: function () { return function () {}; } }) };
+    </script>
     <script type="text/javascript" src="%PUBLIC_URL%/interaction.js"></script>
     <script type="text/javascript" src="%PUBLIC_URL%/socket.io.js"></script>
     <!-- sdk-callpack (gọi SIP/WebRTC) từ CDN – ghim phiên bản qua REACT_APP_SDK_CALLPACK_URL (.env). jssip.js / firestore.js
          được nạp từ cùng thư mục khi cần, không build vào callbox. Xem src/lib/callpackAdapter.js -->
     <script src="%REACT_APP_SDK_CALLPACK_URL%"></script>
-    <title>Callbox by Gcalls</title>
+    <title>Omnibox</title>
 </head>
 
 <body>

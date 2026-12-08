@@ -41,6 +41,16 @@
       return /TODO/.test(org[k]) ? '<mark class="terms-todo">' + v + "</mark>" : v;
     });
   }
+  // Mục Contact dùng chung (giống build.py): thông tin liên hệ chỉ ở một chỗ
+  var CONTACT = '<p class="terms-contact"><strong>{{legalName}}</strong><br>{{address}}<br>' +
+    'Email: <a href="mailto:{{privacyEmail}}">{{privacyEmail}}</a><br>' +
+    'Phone: <a href="tel:{{phone}}">{{phone}}</a><br>' +
+    'Website: <a href="{{website}}">{{website}}</a></p>';
+  function withContact(html, org) {
+    var block = /TODO/.test(org.address || "") ? CONTACT.replace("{{address}}<br>", "") : CONTACT;
+    if (html.indexOf('id="contact"') < 0) html += '<h2 id="contact">Contact</h2>{{contact}}';
+    return html.split("{{contact}}").join(block);
+  }
   function getText(url) {
     return fetch(url, { credentials: "omit" }).then(function (r) {
       if (!r.ok) throw new Error(r.status + " " + url);
@@ -62,7 +72,7 @@
       var name = el.getAttribute("data-terms-doc");
       if (el.getAttribute("data-terms-rendered")) { el.innerHTML = fill(el.innerHTML, org); return null; }
       return getText(base + "docs/" + name + ".html").then(function (html) {
-        el.innerHTML = fill(html, org);
+        el.innerHTML = fill(withContact(html, org), org);
         el.setAttribute("data-terms-rendered", "1");
         el.classList.add("terms-doc");
       }).catch(function (e) { el.textContent = "Could not load " + name + " (" + e.message + ")"; });
