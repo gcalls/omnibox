@@ -1,0 +1,162 @@
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#vietguy-add"><i class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="vietguy-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add Vietguy API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="vietguy-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="vietguy-add-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="vietguy-add-idcallcenter" placeholder="aaaaaaaaaa">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-add-account">Account *</label>
+						<input type="text" class="form-control" id="vietguy-add-account" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-add-password">Password *</label>
+						<input type="text" class="form-control" id="vietguy-add-password" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-add-brand">Brand *</label>
+						<input type="text" class="form-control" id="vietguy-add-brand" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-add-description">Description</label>
+						<textarea class="form-control" id="vietguy-add-description" placeholder="You can write anything here as notes, e.g. company name"
+						 rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="vietguy-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="vietguy-view" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Agents of Gcalls callcenter</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<ul class="list-group"></ul>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="vietguy-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update Vietguy API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="vietguy-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="vietguy-update-id">
+					<div class="form-group">
+						<label for="vietguy-update-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="vietguy-update-idcallcenter" disabled>
+					</div>
+					<div class="form-group">
+						<label for="vietguy-update-account">Account *</label>
+						<input type="text" class="form-control" id="vietguy-update-account">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-update-password">Password *</label>
+						<input type="text" class="form-control" id="vietguy-update-password">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-update-brand">Brand *</label>
+						<input type="text" class="form-control" id="vietguy-update-brand">
+					</div>
+					<div class="form-group">
+						<label for="vietguy-update-description">Description</label>
+						<textarea class="form-control" id="vietguy-update-description" rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="vietguy-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="vietguy-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete Vietguy API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="vietguy-delete-id">
+				<p>Are you sure you want to delete this Vietguy API credentials?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="vietguy-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="vietguy-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<tr>
+			<th style="width: 20%;">Callcenter ID</th>
+			<th style="width: 20%;">Account</th>
+			<th style="width: 20%;">Password</th>
+			<th style="width: 10%;">Brand</th>
+			<th style="width: 20%;">Description</th>
+			<th style="width: 10%;">Actions</th>
+		</tr>
+	</thead>
+	<tbody>
+		<%  vietguys.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.account%>
+			</td>
+			<td>
+				<%=item.password%>
+			</td>
+			<td>
+				<%=item.brand%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<i class="material-icons view-btn">view_list</i>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>

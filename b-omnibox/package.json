@@ -1,0 +1,28 @@
+{
+  "name": "b-omnibox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend Omnibox: gộp m-mobile-service + m-integrate-service, chạy trên Cloud Run (integrate.gcalls.co/{sip domain}/…)",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "postinstall": "npm --prefix integrate install --omit=dev --no-audit --no-fund --legacy-peer-deps && npm --prefix mobile install --omit=dev --no-audit --no-fund --legacy-peer-deps",
+    "start": "node index.js",
+    "smoke": "node scripts/smoke.js",
+    "mongo-schema": "bash scripts/mongo-schema.sh",
+    "mongo-migrate": "bash scripts/mongo-migrate.sh"
+  },
+  "dependencies": {
+    "babel-core": "^6.26.3",
+    "babel-plugin-transform-object-rest-spread": "^6.26.0",
+    "babel-polyfill": "^6.26.0",
+    "babel-preset-env": "^1.7.0",
+    "babel-register": "^6.26.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^12.7.0",
+    "mongodb": "^6.22.0"
+  }
+}

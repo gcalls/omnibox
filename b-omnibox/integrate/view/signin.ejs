@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<title>Gcalls Integration Management Tools</title>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<%-include('plugins')%>
+	<style>
+		.error{
+			color:red;
+		}
+	</style>
+</head>
+
+<body>
+
+	<div class="section section-signup page-header">
+		<div class="container">
+			<div class="row">
+				<div class="col-lg-4 col-md-6 ml-auto mr-auto">
+					<div class="card">
+						<div class="card-header card-header-primary text-center">
+							<h4 class="card-title">Gcalls Integration Management</h4>
+						</div>
+						<div class="card-body">
+							<div id="signin-form">
+								<p class="error"></p>
+								<div class="form-group">
+									<label for="username">Username</label>
+									<input type="text" class="form-control" id="username">
+								</div>
+								<div class="form-group">
+									<label for="password">Password</label>
+									<input type="password" class="form-control" id="password">
+								</div>
+							</div>
+						</div>
+						<div class="footer text-center">
+							<button type="button" class="btn btn-primary" id="signin-btn">Sign in</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script src='/js/signin.js'></script>
+</body>
+
+</html>

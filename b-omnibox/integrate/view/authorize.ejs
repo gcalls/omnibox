@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<title>Gcalls Integration Management Tools</title>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<%-include('plugins')%>
+	<style>
+		.error{
+			color:red;
+		}
+	</style>
+</head>
+
+<body>
+
+	<div class="section section-signup page-header">
+		<div class="container">
+			<div class="row">
+				<div class="col-lg-4 col-md-6 ml-auto mr-auto">
+					<div class="card">
+						<div class="card-header card-header-primary text-center">
+							<h4 class="card-title">Completing Gcalls-Hubspot integration</h4>
+						</div>
+						<div class="card-body">
+							<div id="authorize-form">
+								<p class="error"></p>
+								<div class="form-group">
+									<label for="email">Email</label>
+									<input type="email" class="form-control" id="email">
+								</div>
+								<div class="form-group">
+									<label for="password">Password</label>
+									<input type="password" class="form-control" id="password">
+								</div>
+								<div class="form-group">
+									<label for="refresh_token">Refresh token</label>
+									<input type="text" class="form-control" id="refresh_token" disabled value="<%=refresh_token%>">
+								</div>
+								<div class="form-group">
+									<label for="access_token">Access token</label>
+									<input type="text" class="form-control" id="access_token" disabled value="<%=access_token%>">
+								</div>
+							</div>
+							<div id="success-form" style="display:none;">
+								<h5 class="title" style="color:black; text-align: center;">Successfully integrated!</h5>
+							</div>
+						</div>
+						<div class="footer text-center">
+							<button type="button" class="btn btn-primary" id="authorize-btn">Authorize</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script>
+		var retrievedAt = '<%=retrievedAt%>';
+	</script>
+	<script src='/js/authorize.js'></script>
+</body>
+
+</html>

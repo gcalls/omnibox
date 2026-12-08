@@ -1,0 +1,162 @@
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#nhanh-add"><i class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="nhanh-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add Nhanh API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="nhanh-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="nhanh-add-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="nhanh-add-idcallcenter" placeholder="aaaaaaaaaa">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-add-apiusername">API Username *</label>
+						<input type="text" class="form-control" id="nhanh-add-apiusername" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-add-secretkey">Secret key *</label>
+						<input type="text" class="form-control" id="nhanh-add-secretkey" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-add-storeid">Store ID *</label>
+						<input type="text" class="form-control" id="nhanh-add-storeid" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-add-description">Description</label>
+						<textarea class="form-control" id="nhanh-add-description" placeholder="You can write anything here as notes, e.g. company name"
+						 rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="nhanh-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="nhanh-view" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Agents of Gcalls callcenter</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<ul class="list-group"></ul>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="nhanh-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update Nhanh API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="nhanh-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="nhanh-update-id">
+					<div class="form-group">
+						<label for="nhanh-update-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="nhanh-update-idcallcenter" disabled>
+					</div>
+					<div class="form-group">
+						<label for="nhanh-update-apiusername">API Username *</label>
+						<input type="text" class="form-control" id="nhanh-update-apiusername">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-update-secretkey">Secret key *</label>
+						<input type="text" class="form-control" id="nhanh-update-secretkey">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-update-storeid">Store ID *</label>
+						<input type="text" class="form-control" id="nhanh-update-storeid">
+					</div>
+					<div class="form-group">
+						<label for="nhanh-update-description">Description</label>
+						<textarea class="form-control" id="nhanh-update-description" rows="3"></textarea>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="nhanh-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="nhanh-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete Nhanh API credentials</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="nhanh-delete-id">
+				<p>Are you sure you want to delete this Nhanh API credentials?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="nhanh-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="nhanh-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<tr>
+			<th style="width: 20%;">Callcenter ID</th>
+			<th style="width: 20%;">API Username</th>
+			<th style="width: 20%;">Secret key</th>
+			<th style="width: 10%;">Store ID</th>
+			<th style="width: 20%;">Description</th>
+			<th style="width: 10%;">Actions</th>
+		</tr>
+	</thead>
+	<tbody>
+		<%  nhanhs.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.apiUsername%>
+			</td>
+			<td>
+				<%=item.secretKey%>
+			</td>
+			<td>
+				<%=item.storeId%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<td>
+				<i class="material-icons view-btn">view_list</i>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>
