@@ -132,25 +132,25 @@ jobs:
           PROJECT: ${{ steps.cfg.outputs.project }}
           REGION: ${{ steps.cfg.outputs.region }}
         run: |
-          g="gcloud run --project $PROJECT --region $REGION --quiet"
+          g() { gcloud run "$@" --project "$PROJECT" --region "$REGION" --quiet; }
           # dev/test: revision mới KHÔNG nhận traffic (chỉ qua URL tag). Lần tạo service đầu tiên Cloud Run
           # bắt buộc revision đầu nhận 100% → bỏ --no-traffic khi service chưa tồn tại.
           traffic=()
-          if [ "$TAG" != prod ] && $g services describe "$SVC" >/dev/null 2>&1; then traffic=(--no-traffic); fi
-          $g deploy "$SVC" "${traffic[@]}" --tag "$TAG" \
+          if [ "$TAG" != prod ] && g services describe "$SVC" >/dev/null 2>&1; then traffic=(--no-traffic); fi
+          g deploy "$SVC" "${traffic[@]}" --tag "$TAG" \
             --image "${{ steps.cfg.outputs.image }}" --service-account "${{ steps.cfg.outputs.sa }}" \
             --env-vars-file .deploy/env.yaml --port 8080 --allow-unauthenticated \
             --min-instances "${{ steps.cfg.outputs.min }}" --max-instances "${{ steps.cfg.outputs.max }}" \
             --cpu "${{ steps.cfg.outputs.cpu }}" --memory "${{ steps.cfg.outputs.mem }}" \
             --concurrency "${{ steps.cfg.outputs.conc }}" --labels "app=integrate"
-          if [ "$TAG" = prod ]; then $g services update-traffic "$SVC" --to-tags prod=100; fi
-          url=$($g services describe "$SVC" --format json | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')
+          if [ "$TAG" = prod ]; then g services update-traffic "$SVC" --to-tags prod=100; fi
+          url=$(g services describe "$SVC" --format json | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')
           [ -n "$url" ] || { echo "::error::Không tìm thấy URL của tag $TAG"; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
           {
             echo "### integrate → service \`$SVC\`, tag \`$TAG\`: $url"
             echo '| revision | tag | traffic |'; echo '|---|---|---|'
-            $g services describe "$SVC" --format json | jq -r '.status.traffic[] | "| \(.revisionName // "latest") | \(.tag // "") | \(.percent // 0)% |"'
+            g services describe "$SVC" --format json | jq -r '.status.traffic[] | "| \(.revisionName // "latest") | \(.tag // "") | \(.percent // 0)% |"'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke /health + /health/mongo
         run: BASE_URL="${{ steps.run.outputs.url }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
