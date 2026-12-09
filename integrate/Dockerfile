@@ -1,4 +1,5 @@
 # integrate.gcalls.co – Deno + Hono. Cloud Run đặt PORT.
+# Lưu ý: Cloud Run chặn đường dẫn kết thúc bằng "z" (vd. /healthz) nên dùng /health.
 FROM denoland/deno:2.9.6
 WORKDIR /app
 COPY deno.json deno.lock* ./

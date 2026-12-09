@@ -2,7 +2,7 @@
 #  CI/CD integrate/ (integrate.gcalls.co – Deno + Hono, thay mobile.gcalls.co + auth.gcalls.co cho call.gcalls.co)
 #  → Google Cloud Run (omnibox-515602, asia-southeast1). Build MỘT lần ở dev, test/main dùng lại đúng image đó.
 #
-#    dev-*  ─push / PR → dev─►  Check: deno fmt/lint/check/test + docker build + smoke local (/healthz)
+#    dev-*  ─push / PR → dev─►  Check: deno fmt/lint/check/test + docker build + smoke local (/health)
 #    dev    ─merge─►  Build + deploy dev: image <AR>/integrate:<cây integrate/> → integrate-dev → smoke (+ Mongo)
 #     │ PR dev → test  (branch-flow: cần "Build + deploy dev (integrate-dev)" khớp cây)
 #    test   ─merge─►  Deploy test: cùng image → integrate-test → smoke (+ Mongo)
@@ -137,7 +137,7 @@ jobs:
             --region "${{ steps.cfg.outputs.region }}" --format 'value(status.url)')
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "### integrate → ${{ steps.cfg.outputs.svc }}: $url" >> "$GITHUB_STEP_SUMMARY"
-      - name: Smoke /healthz + /healthz/mongo
+      - name: Smoke /health + /health/mongo
         run: BASE_URL="${{ steps.run.outputs.url }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
       - name: Smoke domain (production)
         if: github.ref_name == 'main'
