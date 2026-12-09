@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 stage_only=0; [ "${1:-}" = "--stage-only" ] && { stage_only=1; shift; }
 SRC="${1:-mongodb://127.0.0.1:27099/?directConnection=true}"
 PFX=omx__
-DBS=(access-service third-party-service user-service customer-service)
+DBS=(access-service third-party-service user-service record-service)
 
 if [ -z "${ONECONFIG_GPG_PASSPHRASE:-}" ]; then read -rsp "Passphrase 1config: " ONECONFIG_GPG_PASSPHRASE; echo; fi
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

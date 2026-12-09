@@ -228,30 +228,32 @@ MB = data + index, đo trên backup 2026-12-08 (`var/lib/mongodb`), chỉ tính 
 | middleware `/callcenter/{cc}/*`, `/signin`, `/callcenters` | access | `access-service.callcenter` | 2 | 0.02 | ✅ | `_id ∈ T` |
 | `/signin`, `/user/search`, `agent/{id}`, `agents/all` | access | `access-service.user` | 2 | 0.7 | ✅ | `idCallcenter ∈ T` |
 | `POST /confirm` | access | `access-service.confirm` | 2 | 0.0 | ✅ | `idCallcenter ∈ T` |
-| `POST /callcenter/{cc}/calllog` | access | `access-service.flowid` | 1 | 0.03 | ✅ | khoá chạy calllog |
+| `POST /callcenter/{cc}/calllog` (đã comment) | access | `access-service.flowid` | – | 0.03 | ❌ | không còn code đọc/ghi (chỉ trường `body.flowid` của activity còn dùng) – xoá khỏi Atlas 2026-12-09 |
 | `POST …/activity` (có hạn nhắc) | access | `access-service.reminder` | 1 | 0.3 | ✅ | |
 | `/integrator(s)`, `POST /callcenter/{cc}/integrator` | filter / command | `third-party-service.integrator` | 2 | 0.3 | ✅ | `idCallcenter ∈ T` (bỏ 5 doc mồ côi) |
-| `/integration/endpoint*`, `/integration/{tpl}/endpoint/{name}` | filter / command | `third-party-service.endpoint`, `.template` | 2 | 0.2 | ✅ | endpoint dùng chung, giữ hết |
+| `/integration/endpoint*`, `/integration/{tpl}/endpoint/{name}` | filter / command | `third-party-service.endpoint`, `.template` | 2 | 0.2 | ✅ | dùng chung, giữ hết (206 + 38). `template` **không lọc theo T** (bản 12-08 lọc nhầm → rỗng, sửa 2026-12-09) |
 | `/hubspot(s)`, `/nhanh(s)`, `/vietguy(s)`, `/sapo(s)`, `/mio(s)`, `/nexmo(s)`, `/fpt(s)` | filter / command | `third-party-service.{hubspot,nhanh,vietguy,sapo,mio,nexmo,fpt}` | 2 | 0.3 | ✅ | |
 | `agent/{id}`, `agents/all`, `PUT agent/status`, signin | filter / command | `user-service.agent_*`, `role_*`, `team_*` | 2 | 2.5 | ✅ | 26 + 26 + 10 coll |
 | `sipaccount/{id}` (pubsub, signin) | filter | `user-service.sipAccount_*` | 2 | 1.0 | ✅ | |
 | `PUT agent/status` (log trạng thái) | command | `user-service.agentLogs_*` | 1 | 2.9 / 77 | ✅ 30 ngày | toàn bộ 77 MB |
-| `templates/all`, `template/{id}` | filter / command | `customer-service.template_*` | 2 | 0.8 | ✅ | |
-| `contactfields/all` | filter | `customer-service.contactField_*`, `groupField_*` | 2 | 0.5 | ✅ | |
-| `contactgroups(/search)`, quyền xem theo nhóm agent | filter | `customer-service.contactGroup_*`, `agentGroup_*` | 2 | 3.1 | ✅ | |
-| `activity/{id}/tags` | command | `customer-service.activityTag_*` | 1 | 33 | ✅ | giữ hết |
-| `contacts/search`, `contact/{id}` CRUD | filter / command | `customer-service.contact_*` | 1 | ≈191 / 504 | ✅ một phần | contact **có activity trong 365 ngày** |
-| `contactgroup/{id}/contacts(/search)` | filter / command | `customer-service.contactAndGroup_*` | 1 | ≈55 / 130 | ✅ một phần | theo các contact đã chọn |
+| `templates/all`, `template/{id}` | filter / command | `customer-service.template_*` | 2 | 0.8 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
+| `contactfields/all` | filter | `customer-service.contactField_*`, `groupField_*` | 2 | 0.5 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
+| `contactgroups(/search)`, quyền xem theo nhóm agent | filter | `customer-service.contactGroup_*`, `agentGroup_*` | 2 | 3.1 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
+| `activity/{id}/tags` | command | `customer-service.activityTag_*` | 1 | 33 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
+| `contacts/search`, `contact/{id}` CRUD | filter / command | `customer-service.contact_*` | 1 | ≈191 / 504 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
+| `contactgroup/{id}/contacts(/search)` | filter / command | `customer-service.contactAndGroup_*` | 1 | ≈55 / 130 | ❌ | thuộc gcallsce (CRM) – xoá khỏi Atlas 2026-12-09, b-omnibox đọc qua API gcallsce |
 | `activities`, `phone/{p}/activities`, `calllog`, `contact/{id}/activit*` | filter / command | `customer-service.activity_*` | 1 | 8 462 | ❌ | 30 ngày đã ≈275 MB → để integrator GCALLS |
 | — | — | `customer-service.callLog_*` | 1 | 0 | — | backup không có collection nào |
-| không gọi | access | `access-service.{endpoint,key,button}` | – | 0.2 | ❌ | rate-limit API / click-to-call |
-| không gọi | record | `record-service.{domain,pbx}` | – | 0.1 | ❌ | |
+| không gọi (cần cho refactor) | access | `access-service.{endpoint,key,button}` | 2 | 0.2 | ✅ 2026-12-09 | `key`: `domain ∈ T` (22/31), `button`: `idCallcenter ∈ T` (14/15), `endpoint`: hết (12) |
+| không gọi (cần cho refactor) | record | `record-service.{domain,pbx}` | 2 | 0.1 | ✅ 2026-12-09 | danh mục hạ tầng dùng chung, lấy hết (134 + 9) |
+| không gọi (cần cho refactor) | filter / command | `third-party-service.clickToCall` | 2 | 0.0 | ✅ 2026-12-09 | `idCallcenter ∈ T` (2) |
 
-**Đã chuyển lên Atlas `gcalls`** (Mongo 8.0, giữ tên DB gốc) ngày 2026-12-08: 4 DB, **245 collection, 631 109 document,
-≈182 MB data + 74 MB index = 255.7 MB / 512 MB** (`mongo-verify.js`: 245/245 khớp số document + index).
+**Hiện trạng Atlas `gcalls`** (Mongo 8.0, giữ tên DB gốc) từ 2026-12-09: 4 DB `user-service`, `access-service`,
+`third-party-service`, `record-service` – **134 collection, 14 081 document, 8.6 MB (data + index) / 512 MB**
+(`mongo-verify.js`: 134/134 khớp số document + index). Lần chuyển 2026-12-08 (245 collection, có `customer-service`) xem §8, thay đổi xem §9.
 Index trên Atlas lớn hơn khoảng 1,8 lần so với khi đo local, nên dự trù ngân sách theo số đo trên Atlas.
 Tái tạo: `bash scripts/mongo-migrate.sh` (dựng DB tạm bằng `scripts/mongo-stage.js`, đối chiếu bằng `scripts/mongo-verify.js`).
-Đổi phạm vi bằng `CONTACT_DAYS` / `AGENTLOG_DAYS`.
+Đổi cửa sổ `agentLogs` bằng `AGENTLOG_DAYS`.
 
 Ngân sách Atlas Free: **512 MB = dữ liệu + index**, **tối đa 500 collection** (giới hạn cứng). Thêm tổng đài/collection
 → đo lại bằng `--stage-only` trước. Vượt → nâng M10 (có phí) hoặc thu hẹp cửa sổ thời gian.
@@ -283,7 +285,8 @@ MONGO_SRV="$NEW" node scripts/mongo-schema.js > mongo-schema-atlas.md
 - [x] Điền bảng mục 5, chốt danh sách collection, chuyển lên Atlas (2026-12-08, từ backup `var/lib/mongodb` qua mongod 5.0 local)
 - [ ] Đổi mật khẩu user Atlas `gad` (đã lộ) · tạo user `b-omnibox` quyền hẹp (readWrite trên DB đã chọn) → cập nhật `MONGO_SRV` trong 1config
 - [ ] IP Access List Atlas cho App Hosting (không có IP cố định): `0.0.0.0/0` hay M10 + private endpoint
-- [ ] Viết lớp truy cập Mongo trong b-omnibox thay `access.request(...)` cho nhóm cấu hình (integrator, endpoint, token)
+- [x] Bổ sung collection thiếu, xoá `customer-service` + `access-service.flowid` khỏi Atlas (2026-12-09, §9)
+- [ ] Refactor dữ liệu cho integrate.gcalls.co theo kế hoạch §10 (thay `access.request(...)` bằng adapter `mongodb`)
 - [ ] Integrator `GCALLS` cho dữ liệu hoạt động (loại 1)
 - [ ] Đồng bộ dữ liệu phát sinh sau mốc backup (2026-12-08 12:45 UTC) trước khi b-omnibox chuyển hẳn sang Atlas
   (chạy lại `mongo-migrate.sh` với backup mới, sau khi xoá các DB tương ứng trên Atlas)
@@ -326,3 +329,161 @@ Nguồn: backup thô `var/lib/mongodb/data` (WiredTiger 10.0.1 = MongoDB 5.0, 8.
 MANIFEST_FILE=1config/mongo/manifest.json mongosh "$(sed -n 's/^MONGO_SRV=//p' 1config/env/production.env)" \
   --quiet --file scripts/mongo-verify.js
 ```
+
+---
+
+## 9. Chuẩn bị Atlas cho refactor integrate.gcalls.co (2026-12-09)
+
+Phạm vi mới: chỉ 4 DB mà omnibox (telecom/tích hợp) cần: `user-service`, `access-service`, `third-party-service`,
+`record-service`. `customer-service` thuộc gcallsce (CRM): b-omnibox đọc contact, template, activity qua API gcallsce,
+không giữ bản sao.
+
+Kiểm tra trước khi đổi: Atlas khớp đúng manifest 2026-12-08 (245/245 collection, không thừa, không thiếu, không lệch).
+
+| Việc | Chi tiết |
+|---|---|
+| Bổ sung từ backup | `third-party-service.template` (38, bản trước lọc nhầm theo T nên rỗng), `third-party-service.clickToCall` (2), `access-service.key` (22), `access-service.button` (14), `access-service.endpoint` (12), `record-service.domain` (134), `record-service.pbx` (9) |
+| Xoá khỏi Atlas | DB `customer-service` (116 collection, 617 233 document), `access-service.flowid` (26 – không còn code dùng). Dữ liệu gốc vẫn còn trong backup `var/` |
+| Kết quả | 4 DB · **134 collection · 14 081 document · 8.6 MB / 512 MB** · `mongo-verify.js` 134/134 khớp |
+| Repo | `scripts/mongo-stage.js` theo phạm vi mới; `scripts/mongo-migrate.sh` dùng `DBS=(access-service third-party-service user-service record-service)`; `1config/mongo/manifest.json` = 134 collection |
+
+Không chuyển (không code nào dùng): `access-service.{flowid,sip_tracking,_probe*,_distributed_job_leases}`,
+`customer-service.{_probe_cmd,health_*}`, `record-service._distributed_job_leases`, `user-service.{domain,pbx}` (bản cũ).
+`access-service._distributed_job_leases` vẫn được m-access dùng làm khoá cron trên Mongo cũ, không liên quan Atlas.
+
+Còn thiếu: **dữ liệu phát sinh sau 2026-12-08 12:45 UTC** – cần backup mới hoặc whitelist IP vào Mongo cũ trước khi so I/O
+với mobile.gcalls.co (§10.5).
+
+---
+
+## 10. Kế hoạch refactor dữ liệu cho integrate.gcalls.co
+
+Mã nguồn: thư mục **`integrate/`** trên nhánh `dev-1.1.0-backend` (Deno + Hono + TS, `npm:mongodb@6`, Cloud Run
+`integrate`, luồng `dev-*` → `dev` → `test` → `main` = integrate.gcalls.co; xem `integrate/README.md`).
+Nguồn: 4 DB cũ trên Atlas (§9). Đích: cấu trúc mới dưới đây, cùng cluster.
+
+### 10.1 Database và collection
+
+| Loại | Tên | Nội dung |
+|---|---|---|
+| DB loại 1 – mỗi tổng đài 1 DB | `<idTenant>_<tenantName>` (tenantName ASCII, rút gọn; **cố định từ lúc tạo**, đổi tên tổng đài không đổi tên DB) | |
+| └ collection loại 1 – giao dịch | `<idTenant>_<timeNumber>` | dữ liệu lịch sử, chỉ ghi thêm (`agentLog`, `confirm`, `reminder`); tối ưu tìm kiếm/thống kê theo thời gian |
+| └ collection loại 2 – cấu hình | `<idTenant>_config` (duy nhất) | mọi thực thể cấu hình của tổng đài, phân biệt bằng `_m.kind`: `callcenter`, `user`, `agent`, `role`, `team`, `sipAccount`, `integrator`, `provider`, `clickToCall`, `button`, `key` – ít đổi, **cache** |
+| DB loại 2 – duy nhất | `omniboxdb` | dùng chung: `tenants` (idTenant → dbName, sipDomain, apiKey băm), `directory` (email/username → idTenant, idUser – cần khi đăng nhập), `templates`, `endpoints`, `apiEndpoints`, `domains`, `pbxs`, `catalog` (danh sách collection giao dịch: khoảng thời gian, số document, MB, đã đóng), `locks`, `migrations` |
+
+`timeNumber` = số giây kể từ mốc `2026-01-01 00:00:00`, 9 chữ số (đủ tới 2057): `02/01/2026 00:00:00` → `000086400`.
+Collection giao dịch mới được tạo khi collection đang ghi vượt ngưỡng (đề xuất 200 000 document hoặc 32 MB, cấu hình được);
+`catalog` cho biết khoảng thời gian của từng collection để chỉ mở đúng collection khi tìm/thống kê.
+
+Giới hạn Atlas M0: **100 database, 500 collection** – 26 tổng đài ≈ 27 DB; quá giới hạn phải nâng M10.
+
+### 10.2 Cấu trúc document – 3 phần
+
+```jsonc
+{
+  "_id": "…",                                // giữ _id cũ khi chuyển dữ liệu
+  "_m": {                                    // Phần 1 – meta chung, mọi DB/collection
+    "kind": "sipAccount", "tenant": "<idTenant>|*", "key": "<khoá tự nhiên, unique theo kind>",
+    "env": "dev|test|production",            // môi trường tạo/dùng document
+    "origin": { "by": "migration|api|job|seed", "service": "integrate", "commit": "<sha>" },
+    "isArchived": false,                     // thay xoá cứng; mặc định lọc bỏ khi phân trang
+    "rev": 1, "createdAt": 0, "updatedAt": 0, "ver": ["v1"]
+  },
+  "v1": {                                    // Phần 2 – dữ liệu theo phiên bản (2–3 phiên bản cùng lúc theo API)
+    "legacy": { "db": "user-service", "collection": "sipAccount_<idTenant>", "_id": "…" },
+    "…": "trường cũ giữ nguyên tên/kiểu → trả đúng I/O cũ"
+  },
+  "_h": [                                    // Phần 3 – lịch sử thay đổi, giữ 50 mục gần nhất; mục đầu luôn là lúc tạo
+    { "at": 0, "op": "create", "api": "migration:user-service.sipAccount", "ip": "…", "by": "system" }
+  ]
+}
+```
+
+Ghi: collection giao dịch **chỉ insert**; collection cấu hình và `omniboxdb` **upsert theo `(_m.kind, _m.key)`**
+(`$set vN.*` + `$inc _m.rev` + `$push _h` có `$slice`), xoá = `isArchived:true` → không sinh dị bản.
+Bí mật (mật khẩu SIP, `hapikey`, `pwd` vietguy, token trong `integrator.fields`, `apiKey`/`secret_api` của domain) mã hoá khi lưu.
+
+### 10.3 Route
+
+```
+GET  /:idTenant/:idUser/:apiKey/:adapterName/:functionName?…   (đọc)      adapterName hiện tại: mongodb
+POST /:idTenant/:idUser/:apiKey/:adapterName/:functionName     (ghi, JSON)  response: { success, result | error }
+```
+
+Kiểm tra: `apiKey` khớp `omniboxdb.tenants[idTenant]` (băm) → `idUser` có trong `<idTenant>_config` và còn hoạt động →
+function được phép theo role. CORS cho `callbox.gcalls.co`, `call.gcalls.co`. Log và `_h[].api` luôn che `apiKey` thành `***`
+(key trong URL dễ lộ qua log Cloud Run, lịch sử trình duyệt, Referer → nên nhận thêm header `X-Api-Key`).
+
+### 10.4 Thứ tự làm
+
+Mỗi collection cũ: (a) trình schema cũ → ánh xạ mới, danh sách function, cảnh báo cache/index/báo service khác →
+(b) **người dùng duyệt** → (c) viết function + chuyển dữ liệu + test, push `dev-1.1.0-backend` → (d) so I/O (§10.5) rồi mới
+sang collection tiếp theo.
+
+**P0 – nền tảng** (`integrate/src`): `db/naming.ts`, `db/envelope.ts` (upsertByKey, archive, appendTx + tạo collection
+mới + `catalog`), `router.ts` (route, xác thực, CORS, che key), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
+kết quả, `--dry-run`), test với Mongo giả.
+
+**P1 – user-service**
+
+| Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
+|---|---|---|---|
+| `agent_<cc>` (1 881) | config `agent` | `agentGet`, `agentList` ↔ `GET /agents/all` | cache · index `v1.idSip`, `v1.idTeam` · báo `agentUpdated`/`cache-inv{user}` (m-web) |
+| `role_<cc>` (333) | config `role` | `roleGet`, `roleList` ↔ `role` trong `/session` | cache · báo `cache-inv{meta}` |
+| `team_<cc>` (27) | config `team` | `teamGet`, `teamList` | cache · ràng buộc `agent.idTeam`/`isLeader` |
+| `sipAccount_<cc>` (802) | config `sipAccount`, key `extension@domain` | `sipAccountGet` ↔ `sip` trong `/session`, `sipAccountList`, `sipAccountUnassigned`, `sipAccountUpsert`, `sipAccountArchive` | mật khẩu đang lưu rõ → mã hoá · unique key · báo "SIP đổi" (m-web `web-user-<id>.sip` đang cũ tới 24 giờ) |
+| `agentLogs_<cc>` (7 872) | giao dịch `agentLog` | `agentStatusSet` ↔ `PUT /agent/status`, `agentLogList` | chỉ insert (bỏ logic xoá/gộp cũ, gộp khi đọc) · index `{v1.idAgent, _m.createdAt}` · báo trạng thái realtime (Firestore) |
+
+**P2 – access-service**
+
+| Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
+|---|---|---|---|
+| `callcenter` (26) | config `callcenter` + `omniboxdb.tenants` + tạo DB tổng đài | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · báo `cache-inv{cc}` |
+| `user` (1 739) | config `user` + `omniboxdb.directory` | `userGet`, `userFind` ↔ trường user trong `/session` | unique email/username trong `directory` · báo `cache-inv{user}` |
+| `confirm` (9) | giao dịch `confirm` | `confirmCreate` ↔ `POST /confirm` | ngắn hạn → `isArchived` sau khi dùng |
+| `reminder` (835) | giao dịch `reminder` | `reminderList`, `reminderCreate` | thuộc CRM – cần chốt có giữ ở omnibox không |
+| `key` (22) | config `key` (+ băm vào `tenants` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
+| `button` (14) | config `button` | `buttonGet` | báo `callButtonInfo` |
+| `endpoint` (12) | `omniboxdb.apiEndpoints` | `apiEndpointList` | giới hạn tốc độ m-api · cache |
+
+**P3 – third-party-service**
+
+| Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
+|---|---|---|---|
+| `integrator` (105) | config `integrator` | `integratorList` ↔ `integrator` trong `/session` (bỏ `fields`, gom theo `host`/`templateName`), `integratorGet`, `integratorUpsert`, `integratorArchive` | `fields` chứa token → mã hoá · báo `integratorChanged/Deleted` + `epoch:meta` |
+| `template` (38) | `omniboxdb.templates` | `templateGet` (theo tên) | cache · unique `name` · archive kéo theo endpoint + integrator |
+| `endpoint` (206) | `omniboxdb.endpoints`, key `idTemplate:name` | `endpointGet`, `endpointByTemplate` ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique key · giữ transpose/untranspose `parameters` · gọi CRM ngoài không thuộc adapter `mongodb` |
+| `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt` (15) | config `provider` (v1 giữ dạng cũ) | `providerList` ↔ `hubspot{portalId}`, `nhanh{storeId}`, `sapo{tenant}`, `fpt{brands}`, `vietguy`, … trong `/session` | bí mật → mã hoá · báo `*Updated/*Deleted` · v2 có thể theo dạng `integrator` |
+| `clickToCall` (2) | config `clickToCall` | `clickToCallGet` | báo `callButtonInfo` |
+
+**P4 – record-service**
+
+| Collection cũ (doc) | Đích | Function | Cảnh báo |
+|---|---|---|---|
+| `domain` (134) | `omniboxdb.domains`, key `name` | `domainGet`, `domainList` | cache · unique `name` · bí mật `apiKey/secret_api` · không có endpoint mobile → so với Mongo cũ / record.gcalls.co |
+| `pbx` (9) | `omniboxdb.pbxs` | `pbxGet`, `pbxList` | b-record-service còn ghi DB cũ → chốt một nguồn ghi |
+
+**P5 – tổng hợp và chuyển hẳn**: `sessionCompose` ↔ `GET /session` (gộp callcenter, user, agent, role, sip, integrator,
+provider) · đồng bộ dữ liệu sau 2026-12-08 · xoá 4 DB cũ khi đã chuyển hẳn (cần xác nhận).
+
+### 10.5 Kiểm thử I/O
+
+Đăng nhập **callbox.gcalls.co** → DevTools Console → dán `integrate/scripts/console-compare.js` (sẽ viết ở P0):
+
+```js
+await cmp('/agents/all', 'agentList', {}, { ignore: ['_m', '_h'], sortBy: '_id' })
+// gọi https://mobile.gcalls.co/agents/all (cookie phiên) và
+// https://integrate.gcalls.co/<idTenant>/<idUser>/<apiKey>/mongodb/agentList → so sâu → ✔ PASSED hoặc danh sách khác
+```
+
+`apiKey` hỏi một lần, giữ trong `sessionStorage`, không in ra. Atlas là bản chụp 2026-12-08 nên phải đồng bộ lại (hoặc chỉ
+so bản ghi không đổi) để tránh lệch giả; đăng nhập lại trước khi so `/session` vì mobile trả từ cache phiên.
+
+### 10.6 Cần chốt trước P0
+
+1. Múi giờ mốc `timeNumber` (đề xuất +07:00); dữ liệu trước 2026 dồn vào collection `000000000`.
+2. Nguồn `apiKey`: tạo key mới cho từng tổng đài, chỉ lưu băm (đề xuất), hay dùng `callcenter.apikey` / `access-service.key`.
+3. Ngưỡng tạo collection giao dịch (đề xuất 200 000 document / 32 MB) và số mục `_h` giữ lại (đề xuất 50).
+4. Phần ghi agent/role/team/user/callcenter: integrate chỉ đọc (gcallsce là nguồn chuẩn, đồng bộ qua webhook – đề xuất) hay được ghi.
+5. 7 collection provider: chỉ v1 dạng cũ, hay thêm v2 theo dạng `integrator`.
+6. Giữ `reminder` ở omnibox hay trả về gcallsce.
