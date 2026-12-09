@@ -5,7 +5,7 @@ WORKDIR /app
 COPY deno.json deno.lock* ./
 COPY src ./src
 USER deno
-RUN deno cache src/main.ts
+RUN deno cache src/main.ts src/firebase_deps.ts
 ENV PORT=8080
 EXPOSE 8080
 CMD ["run", "--allow-net", "--allow-env", "--allow-read", "--allow-sys", "--cached-only", "src/main.ts"]
