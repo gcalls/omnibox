@@ -345,6 +345,7 @@ MANIFEST_FILE=1config/mongo/manifest.json mongosh "$(sed -n 's/^MONGO_SRV=//p' 1
 | Service account | **chỉ còn `play-publisher`** (CI qua WIF + runtime Cloud Run); thêm Firebase Authentication Admin, Cloud Datastore User, Firebase Realtime Database Admin; đã xoá `firebase-adminsdk-fbsvc` |
 | `integrate/1config` env | thêm `FIREBASE_PROJECT`, `FIRESTORE_DB=(default)`, `RTDB_URL`, `MONGO_DB=omnibox`, `ENCRYPTION_KEY` (AES-256-GCM) |
 | Redis Cloud | không tạo (§11–§12: omnibox không dùng Redis) |
+| Firebase App Hosting | **bỏ hẳn** (2026-12-10): `b-omnibox.yml` không còn job deploy; tắt API App Hosting, Developer Connect, Secret Manager; gỡ role Firebase App Hosting Admin của play-publisher. Backend chỉ chạy Cloud Run `integrate` |
 
 ---
 
