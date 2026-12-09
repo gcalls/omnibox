@@ -9,6 +9,20 @@
     "hono": "npm:hono@^4",
     "mongodb": "npm:mongodb@^6"
   },
-  "fmt": { "lineWidth": 110 },
-  "compilerOptions": { "strict": true }
+  "fmt": {
+    "lineWidth": 110,
+    "include": [
+      "src/",
+      "scripts/"
+    ]
+  },
+  "compilerOptions": {
+    "strict": true
+  },
+  "lint": {
+    "include": [
+      "src/",
+      "scripts/"
+    ]
+  }
 }
