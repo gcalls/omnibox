@@ -96,10 +96,52 @@ Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi b�
   is((await (await app.request(`${base}/agentList?idTeam=x`)).json()).result.length, 0);
   eq((await (await app.request(`${base}/agentGet?idAgent=u2`)).json()).result.deleted, true);
   is((await app.request(`${base}/agentGet?idAgent=nope`)).status, 500);
+  await upsertByKey(store, ctx, `${t}_config`, t, "role", "r1", { name: "Admin", roleLevel: "admin" }, {
+    _id: "r1",
+  });
+  await upsertByKey(store, ctx, `${t}_config`, t, "team", "tm", { name: "Sales", leaders: ["u1"] }, {
+    _id: "tm",
+  });
   eq((await (await app.request(`${base}/directoryRebuild`, { method: "POST" })).json()).result, {
     agents: 1,
+    roles: 1,
+    teams: 1,
   });
-  eq((proj.docs.get(`${t}_config/directory`) as { agents: unknown[] }).agents, [
-    { idAgent: "u1", role: "r1", idTeam: "tm", idSip: null, isLeader: false },
-  ]);
+  const dir = proj.docs.get(`${t}_config/directory`) as Record<string, unknown>;
+  eq(dir.agents, [{ idAgent: "u1", role: "r1", idTeam: "tm", idSip: null, isLeader: false }]);
+  eq(dir.roles, [{ idRole: "r1", name: "Admin", roleLevel: "admin" }]);
+  eq(dir.teams, [{ idTeam: "tm", name: "Sales", leaders: ["u1"] }]);
+  eq((await (await app.request(`${base}/roleGet?idRole=r1`)).json()).result, {
+    _id: "r1",
+    name: "Admin",
+    roleLevel: "admin",
+    deleted: false,
+  });
+  is((await (await app.request(`${base}/teamList`)).json()).result[0].name, "Sales");
+  is((await app.request(`${base}/teamGet?idTeam=x`)).status, 500);
+});
+
+Deno.test("mapper role_ / team_: _id giữ nguyên, deleted → archive", async () => {
+  const userSvc = new MemoryStore(), target = new MemoryStore();
+  await userSvc.coll("role_t0_tzZm7F").insertMany([{
+    _id: "r1",
+    _v: "1.0",
+    name: "Admin",
+    roleLevel: "admin",
+    deleted: false,
+  }]);
+  await userSvc.coll("team_t0_tzZm7F").insertMany([{
+    _id: "tm",
+    _v: "1.0",
+    name: "Sales",
+    leaders: ["u1"],
+    deleted: true,
+  }]);
+  for (const src of ["user-service.role_", "user-service.team_"]) {
+    is((await runMigration(userSvc, target, mappers.get(src)!, ctx, { dryRun: false, limits })).create, 1);
+  }
+  const r = (await target.coll("t0_tzZm7F_config").findOne({ "_m.kind": "role" }))!;
+  eq([r._id, r.v1.name, r.v1.roleLevel, r._m.isArchived], ["r1", "Admin", "admin", false]);
+  const tm = (await target.coll("t0_tzZm7F_config").findOne({ "_m.kind": "team" }))!;
+  eq([tm._id, tm.v1.leaders, tm._m.isArchived], ["tm", ["u1"], true]);
 });
