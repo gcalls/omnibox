@@ -335,6 +335,19 @@ MANIFEST_FILE=1config/mongo/manifest.json mongosh "$(sed -n 's/^MONGO_SRV=//p' 1
 
 ---
 
+## 8b. C0 – hạ tầng đã cấu hình (2026-12-10)
+
+| Thành phần | Trạng thái |
+|---|---|
+| Firestore | dùng lại `(default)` (asia-southeast1, có hạn mức miễn phí; đã có call log của f-callbox) |
+| RTDB | `omnibox-515602-default-rtdb.asia-southeast1.firebasedatabase.app`, locked mode (Rules thật ở P0) |
+| Firebase Auth | Email/Password + **Email link** bật; `call.gcalls.co` trong Authorized domains; multi-tenancy vẫn bật (hỏi lại khi làm tới) |
+| Service account | **chỉ còn `play-publisher`** (CI qua WIF + runtime Cloud Run); thêm Firebase Authentication Admin, Cloud Datastore User, Firebase Realtime Database Admin; đã xoá `firebase-adminsdk-fbsvc` |
+| `integrate/1config` env | thêm `FIREBASE_PROJECT`, `FIRESTORE_DB=(default)`, `RTDB_URL`, `MONGO_DB=omnibox`, `ENCRYPTION_KEY` (AES-256-GCM) |
+| Redis Cloud | không tạo (§11–§12: omnibox không dùng Redis) |
+
+---
+
 ## 9. Chuẩn bị Atlas cho refactor integrate.gcalls.co (2026-12-09)
 
 Phạm vi mới: chỉ 4 DB mà omnibox (telecom/tích hợp) cần: `user-service`, `access-service`, `third-party-service`,
@@ -367,7 +380,7 @@ Nguồn: 4 DB cũ trên Atlas (§9). Đích: database `omnibox` (§10.1), cùng 
 **Cập nhật §12:** không dùng máy chủ gcallsce, không còn Redis phía omnibox; call.gcalls.co làm việc trực tiếp với
 Firestore/RTDB, integrate chỉ xác thực lần đầu, admin, thay đổi hàng loạt và job đợt.
 
-### 10.1 Không gian tên – một database `omnibox` (Mongo, Firestore, Redis)
+### 10.1 Không gian tên – Mongo database `omnibox`, Firestore `(default)`, RTDB gốc `omnibox/`
 
 **Đã chốt 2026-12-09:** mọi collection mới nằm trong **một database duy nhất `omnibox`** (không chia database theo tổng
 đài). idTenant nằm ở **tên collection** (tiền tố `<idTenant>_`) **và** trong **trường** `_m.tenant` của mọi document.
@@ -440,7 +453,7 @@ Nhanh, …) đều khai báo theo cùng một bộ:
     `integrator` hay viết thẳng vào từng integrator) chốt khi làm P3.
   - Chưa có template: `sip`, `mio` (và `bitrix24`, `getfly`, `infobip`, `sms` của integrator kiểu cũ).
 
-**Firestore – database có tên `omnibox`** (client: `getFirestore(app, "omnibox")`), cùng quy ước tên collection:
+**Firestore – database `(default)`** (client: `getFirestore(app)`; database có tên riêng không có hạn mức miễn phí và Firestore không đổi tên được → dùng lại `(default)`, chốt 2026-12-10), cùng quy ước tên collection:
 
 | Collection / doc | Nội dung |
 |---|---|
@@ -649,7 +662,7 @@ Redis và Mongo **không** mở cho trình duyệt (Redis không phân quyền t
 | gọi CRM ngoài, gửi SMS | client gọi trực tiếp bằng cấu hình nhận lúc xác thực lần đầu; **ngoại lệ** đi qua integrate: nhà cung cấp chặn CORS hoặc chỉ có `http://` (vd. vietguy `http://cloudsms.vietguys.biz:8088` – trình duyệt chặn mixed content), hoặc secret không được lộ cho agent | chỉ ngoại lệ |
 | job định kỳ | Cloud Scheduler → integrate; job idempotent, không cần khoá | theo lịch |
 
-### 12.2 Dữ liệu trên Firestore (database `omnibox`) / RTDB
+### 12.2 Dữ liệu trên Firestore (database `(default)`) / RTDB
 
 Quy ước tên theo §10.1 (`<t>` = idTenant, `<u>` = idUser).
 
