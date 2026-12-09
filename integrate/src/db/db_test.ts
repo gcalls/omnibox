@@ -19,9 +19,11 @@ const ctx: WriteCtx = {
 Deno.test("timeNumber theo UTC, trước 2026 → 000000000", () => {
   is(timeNumber(Date.UTC(2026, 0, 2)), "000086400");
   is(timeNumber(Date.UTC(2025, 5, 1)), "000000000");
-  eq(parseColl("gcalls.vn_config"), { tenant: "gcalls.vn", suffix: "config" });
-  eq(parseColl("abc_000086400"), { tenant: "abc", suffix: "000086400" });
-  is(parseColl("a_b_config"), null);
+  eq(parseColl("t0_tzZm7F_config"), { tenant: "t0_tzZm7F", suffix: "config" });
+  eq(parseColl("r1Tlh85p@_000086400"), { tenant: "r1Tlh85p@", suffix: "000086400" });
+  eq(parseColl("bL-I_ujsf_calls"), { tenant: "bL-I_ujsf", suffix: "calls" });
+  is(parseColl("agent_rTGkDjoLU"), null);
+  is(parseColl("a.b_config"), null);
 });
 
 Deno.test("upsertByKey: create → noop → update → archive; _h giữ mục tạo", async () => {

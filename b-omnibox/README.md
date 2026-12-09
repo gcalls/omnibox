@@ -1,7 +1,8 @@
 # b-omnibox
 
-Backend Omnibox: gộp `m-mobile-service` (→ `mobile/`) và `m-integrate-service` (→ `integrate/`) thành **một** tiến trình,
-chạy trên **Firebase App Hosting** (`omnibox-515602`, backend `b-omnibox`, gói Blaze), domain chung `integrate.gcalls.co`.
+Backend Omnibox **cũ**: gộp `m-mobile-service` (→ `mobile/`) và `m-integrate-service` (→ `integrate/`) thành một tiến trình.
+**Không deploy** (đã bỏ Firebase App Hosting 2026-12-10). Backend đang chạy là thư mục `../integrate/` (Deno + Hono,
+Cloud Run `integrate`, integrate.gcalls.co); `b-omnibox/` giữ làm mã nguồn tham chiếu + `note.md` (kế hoạch chuyển dữ liệu).
 
 ```
 GET /healthz                 kiểm tra sống
@@ -28,15 +29,9 @@ bash 1config/cp.sh local        # → .env
 npm ci && npm start             # http://localhost:8080/healthz
 ```
 
-## CI/CD
+## CI
 
-Push `dev-1.0.0-backend` (đổi `b-omnibox/**`) → build + smoke local → giải mã 1config → **sinh `apphosting.yaml`**
-(runConfig từ `1config/apphosting.env`, `env` từ `1config/env/<mode>.env`; không Secret Manager) →
-`firebase deploy --only apphosting:b-omnibox` (source → Cloud Build → App Hosting) → smoke `/healthz`.
-
-- `apphosting.yaml` chứa bí mật: **không commit** (CI chặn nếu bị commit). Không thêm vào `.gitignore` vì App Hosting bỏ qua file trong `.gitignore` khi upload.
-- Secret GitHub duy nhất: `ONECONFIG_GPG_PASSPHRASE`; đăng nhập Google bằng WIF (service account dùng chung).
-- `Dockerfile` giữ cho phương án tự host (server riêng).
+Push `dev-1.0.0-backend` / `dev` (đổi `b-omnibox/**`) → build + smoke local (cổng PR dev → test). Không deploy.
 
 Đọc schema Mongo **khi cần** (không chạy theo push):
 - local, trên máy đã whitelist IP ở Mongo: `npm run mongo-schema` (hỏi passphrase) → `mongo-schema.md`
