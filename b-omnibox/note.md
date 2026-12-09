@@ -383,6 +383,10 @@ Firestore/RTDB, integrate chỉ xác thực lần đầu, admin, thay đổi hà
 
 ### 10.1 Không gian tên – Mongo database `omnibox`, Firestore `(default)`, RTDB gốc `omnibox/`
 
+**idTenant giữ nguyên giá trị cũ (chốt 2026-12-10, cách A):** 10/26 idCallcenter có `_` hoặc `@` (vd. `t0_tzZm7F`,
+`r1Tlh85p@`) → tách tổng đài khỏi tên collection theo **hậu tố cuối** (`config` | 9 chữ số | `secrets` | `inbox` | `calls` |
+`agentLogs`), không theo `_` đầu tiên; Rules dùng `coll.replace('_(config|…)$', '')`. Ký tự cho phép: chữ, số, `@`, `_`, `-`.
+
 **Đã chốt 2026-12-09:** mọi collection mới nằm trong **một database duy nhất `omnibox`** (không chia database theo tổng
 đài). idTenant nằm ở **tên collection** (tiền tố `<idTenant>_`) **và** trong **trường** `_m.tenant` của mọi document.
 Dữ liệu tái sử dụng giữa các tổng đài (template) nằm ở `global_config` (idTenant = `global`); mọi dữ liệu có chủ nằm trong
@@ -527,6 +531,11 @@ kết quả, `--dry-run`), test với Mongo giả.
 (mặc định 200 000 / 32 MB / 50 – còn hỏi lại, §10.6 #3).
 
 **P1 – user-service**
+
+- ✅ `agent_<cc>` (duyệt + chuyển 2026-12-10): `_id` giữ nguyên, `deleted` → `_m.isArchived`, mọi trường khác giữ trong `v1`
+  + `v1.legacy`; function `agentGet`, `agentList` (dạng cũ, so I/O), `directoryRebuild` (bản chiếu `<t>_config/directory`);
+  index `v1.idSip`, `v1.idTeam`. Dry-run: 1 881 doc / 26 tổng đài, 875 archive; 1 734 `_id` khớp `access-service.user`,
+  **147 agent không có user** (vẫn chuyển, xem lại khi làm P2 `user`).
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
