@@ -3,11 +3,13 @@
 #  → Google Cloud Run (omnibox-515602, asia-southeast1). Build MỘT lần ở dev, test/main dùng lại đúng image đó.
 #
 #    dev-*  ─push / PR → dev─►  Check: deno fmt/lint/check/test + docker build + smoke local (/health)
-#    dev    ─merge─►  Build + deploy dev: image <AR>/integrate:<cây integrate/> → integrate-dev → smoke (+ Mongo)
-#     │ PR dev → test  (branch-flow: cần "Build + deploy dev (integrate-dev)" khớp cây)
-#    test   ─merge─►  Deploy test: cùng image → integrate-test → smoke (+ Mongo)
-#     │ PR test → main (cổng: "Deploy test (integrate-test)" khớp cây)
-#    main   ─merge─►  Deploy production: cùng image → integrate (integrate.gcalls.co) → smoke (+ Mongo)
+#  MỘT service Cloud Run "integrate", mỗi nhánh một tag revision (giống channel của Firebase Hosting):
+#    dev    ─merge─►  Build + deploy dev: image <AR>/integrate:<cây integrate/> → revision tag dev  (0% traffic)
+#     │ PR dev → test  (branch-flow: cần "Build + deploy dev (tag dev)" khớp cây)
+#    test   ─merge─►  Deploy test: cùng image → revision tag test (0% traffic)
+#     │ PR test → main (cổng: "Deploy test (tag test)" khớp cây)
+#    main   ─merge─►  Deploy production: cùng image → revision tag prod → 100% traffic (integrate.gcalls.co)
+#  URL tag: https://<tag>---integrate-….a.run.app ; mỗi revision có env riêng (1config/env/<mode>.env).
 #
 #  Cấu hình: integrate/1config.tar.gpg → scripts/1config.sh unpack → 1config/cp.sh <mode> → .env + .deploy/
 #  (env.yaml cho Cloud Run, cloudrun.env: project/region/service/SA/WIF). Secret DUY NHẤT: ONECONFIG_GPG_PASSPHRASE.
@@ -68,7 +70,7 @@ jobs:
 
   # ============================== dev / test / main: deploy Cloud Run ==============================
   deploy:
-    name: ${{ github.ref_name == 'main' && 'Deploy production (integrate)' || github.ref_name == 'test' && 'Deploy test (integrate-test)' || 'Build + deploy dev (integrate-dev)' }}
+    name: ${{ github.ref_name == 'main' && 'Deploy production (tag prod)' || github.ref_name == 'test' && 'Deploy test (tag test)' || 'Build + deploy dev (tag dev)' }}
     if: github.event_name != 'pull_request' && contains(fromJSON('["dev","test","main"]'), github.ref_name)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -82,8 +84,8 @@ jobs:
       - name: Cổng cây mã nguồn
         if: github.ref_name != 'dev'
         run: |
-          if [ "$GITHUB_REF_NAME" = main ]; then bash scripts/ci-find-run.sh test "Deploy test (integrate-test)"
-          else bash scripts/ci-find-run.sh dev "Build + deploy dev (integrate-dev)"; fi
+          if [ "$GITHUB_REF_NAME" = main ]; then bash scripts/ci-find-run.sh test "Deploy test (tag test)"
+          else bash scripts/ci-find-run.sh dev "Build + deploy dev (tag dev)"; fi
       - name: 1config → cp.sh
         id: cfg
         run: |
@@ -91,7 +93,7 @@ jobs:
           bash scripts/1config.sh unpack
           bash 1config/cp.sh "$mode"
           set -a; . .deploy/cloudrun.env; set +a
-          case "$GITHUB_REF_NAME" in main) svc=$SERVICE_PROD ;; test) svc=$SERVICE_TEST ;; *) svc=$SERVICE_DEV ;; esac
+          case "$GITHUB_REF_NAME" in main) tag=prod ;; test) tag=test ;; *) tag=dev ;; esac
           tree=$(git rev-parse HEAD:integrate)
           img="$REGION-docker.pkg.dev/$GCP_PROJECT/$AR_REPO/$IMAGE"
           echo "APP_COMMIT: \"${GITHUB_SHA::7}\"" >> .deploy/env.yaml
@@ -99,7 +101,7 @@ jobs:
           u=$(sed -n 's/^BASIC_AUTH_USER=//p' .env); p=$(sed -n 's/^BASIC_AUTH_PASS=//p' .env)
           echo "::add-mask::$p"
           { echo "BASIC_AUTH_USER=$u"; echo "BASIC_AUTH_PASS=$p"; } >> "$GITHUB_ENV"
-          { echo "mode=$mode"; echo "svc=$svc"; echo "tree=$tree"; echo "image=$img:$tree"; echo "registry=$REGION-docker.pkg.dev"
+          { echo "mode=$mode"; echo "svc=$SERVICE"; echo "tag=$tag"; echo "tree=$tree"; echo "image=$img:$tree"; echo "registry=$REGION-docker.pkg.dev"
             echo "project=$GCP_PROJECT"; echo "region=$REGION"; echo "sa=$RUNTIME_SA"; echo "domain=$PUBLIC_DOMAIN"
             echo "wif_provider=$WIF_PROVIDER"; echo "wif_sa=$WIF_SERVICE_ACCOUNT"
             echo "min=$MIN_INSTANCES"; echo "max=$MAX_INSTANCES"; echo "cpu=$CPU"; echo "mem=$MEMORY"; echo "conc=$CONCURRENCY"
@@ -122,21 +124,34 @@ jobs:
           else
             echo "::error::Không có image $IMG – phải build ở dev trước"; exit 1
           fi
-      - name: Deploy Cloud Run
+      - name: Deploy Cloud Run (revision tag ${{ steps.cfg.outputs.tag }})
         id: run
+        env:
+          SVC: ${{ steps.cfg.outputs.svc }}
+          TAG: ${{ steps.cfg.outputs.tag }}
+          PROJECT: ${{ steps.cfg.outputs.project }}
+          REGION: ${{ steps.cfg.outputs.region }}
         run: |
-          gcloud run deploy "${{ steps.cfg.outputs.svc }}" --quiet \
-            --project "${{ steps.cfg.outputs.project }}" --region "${{ steps.cfg.outputs.region }}" \
+          g="gcloud run --project $PROJECT --region $REGION --quiet"
+          # dev/test: revision mới KHÔNG nhận traffic (chỉ qua URL tag). Lần tạo service đầu tiên Cloud Run
+          # bắt buộc revision đầu nhận 100% → bỏ --no-traffic khi service chưa tồn tại.
+          traffic=()
+          if [ "$TAG" != prod ] && $g services describe "$SVC" >/dev/null 2>&1; then traffic=(--no-traffic); fi
+          $g deploy "$SVC" "${traffic[@]}" --tag "$TAG" \
             --image "${{ steps.cfg.outputs.image }}" --service-account "${{ steps.cfg.outputs.sa }}" \
             --env-vars-file .deploy/env.yaml --port 8080 --allow-unauthenticated \
             --min-instances "${{ steps.cfg.outputs.min }}" --max-instances "${{ steps.cfg.outputs.max }}" \
             --cpu "${{ steps.cfg.outputs.cpu }}" --memory "${{ steps.cfg.outputs.mem }}" \
-            --concurrency "${{ steps.cfg.outputs.conc }}" \
-            --labels "app=integrate,stage=${{ steps.cfg.outputs.mode }},tree=${{ steps.cfg.outputs.tree }}"
-          url=$(gcloud run services describe "${{ steps.cfg.outputs.svc }}" --project "${{ steps.cfg.outputs.project }}" \
-            --region "${{ steps.cfg.outputs.region }}" --format 'value(status.url)')
+            --concurrency "${{ steps.cfg.outputs.conc }}" --labels "app=integrate"
+          if [ "$TAG" = prod ]; then $g services update-traffic "$SVC" --to-tags prod=100; fi
+          url=$($g services describe "$SVC" --format json | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')
+          [ -n "$url" ] || { echo "::error::Không tìm thấy URL của tag $TAG"; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### integrate → ${{ steps.cfg.outputs.svc }}: $url" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### integrate → service \`$SVC\`, tag \`$TAG\`: $url"
+            echo '| revision | tag | traffic |'; echo '|---|---|---|'
+            $g services describe "$SVC" --format json | jq -r '.status.traffic[] | "| \(.revisionName // "latest") | \(.tag // "") | \(.percent // 0)% |"'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke /health + /health/mongo
         run: BASE_URL="${{ steps.run.outputs.url }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
       - name: Smoke domain (production)
