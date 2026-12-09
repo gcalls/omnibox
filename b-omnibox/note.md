@@ -371,44 +371,64 @@ Firestore/RTDB, integrate chỉ xác thực lần đầu, admin, thay đổi hà
 
 **Đã chốt 2026-12-09:** mọi collection mới nằm trong **một database duy nhất `omnibox`** (không chia database theo tổng
 đài). idTenant nằm ở **tên collection** (tiền tố `<idTenant>_`) **và** trong **trường** `_m.tenant` của mọi document.
-Dữ liệu dùng chung giữa các tổng đài nằm ở **một** collection `global_config` (idTenant = `global`).
+Dữ liệu tái sử dụng giữa các tổng đài (template) nằm ở `global_config` (idTenant = `global`); mọi dữ liệu có chủ nằm trong
+`<idTenant>_config` / `<idTenant>_<timeNumber>` của tổng đài đó.
 
-**Mongo Atlas – database `omnibox`: chỉ 2 kiểu collection theo tổng đài + 1 collection dùng chung**
+**Mongo Atlas – database `omnibox`: 2 kiểu collection theo tổng đài; `global` cũng là một "tổng đài"**
 
 | Loại collection | Tên | Nội dung |
 |---|---|---|
 | giao dịch (theo tổng đài, nhiều collection) | `<idTenant>_<timeNumber>` | dữ liệu lịch sử, chỉ ghi thêm (`agentLog`, `call`, `confirm`, `reminder`); tối ưu tìm kiếm/thống kê theo thời gian |
-| cấu hình (theo tổng đài, duy nhất) | `<idTenant>_config` | mọi thực thể cấu hình của tổng đài, phân biệt bằng `_m.kind`: `callcenter`, `user`, `agent`, `role`, `team`, `integrator`, `clickToCall`, `button`, `key` – ít đổi, **cache** |
-| dùng chung (duy nhất) | `global_config` = `<idTenant>_config` với idTenant = `global` | phân biệt bằng `_m.kind` + `_m.tenant` (tổng đài sở hữu, hoặc `*`), xem bảng dưới |
+| cấu hình (theo tổng đài, duy nhất) | `<idTenant>_config` | mọi thực thể của tổng đài, phân biệt bằng `_m.kind` (bảng dưới) – ít đổi, **cache** |
+| cấu hình dùng chung (duy nhất) | `global_config` (= `<idTenant>_config` với idTenant = `global`) | chỉ dữ liệu **tái sử dụng giữa các tổng đài**: `kind: template` (+ `kind: migration` của chính nó) |
 
-| `_m.kind` trong `global_config` | `_m.key` | `_m.tenant` | Nội dung |
+| `_m.kind` trong `<idTenant>_config` | Nguồn cũ | `_m.key` | Ghi chú |
 |---|---|---|---|
-| `tenant` | idTenant | idTenant | sổ đăng ký tổng đài: tên, domain SIP, realm Keycloak, trạng thái, apiKey (băm) – tra ngược khi chưa biết tổng đài (đăng nhập OIDC, webhook, kiểm tra apiKey) |
-| `login` | `<realm>:<email/username>` | idTenant | đăng nhập → idTenant, idUser (một email có thể thuộc nhiều tổng đài → unique theo `realm:login`) |
-| `template` | `name` | `*` | mẫu tích hợp (third-party-service.template) **kèm các API của mẫu** trong `v1.endpoints.<name>` (third-party-service.endpoint – gộp vào, không còn collection riêng); gồm cả mẫu SIP và SMS (§10.1a) |
-| `apiEndpoint` | `_id` cũ | `*` | giới hạn tốc độ API công khai (access-service.endpoint, 12 doc) – tạm giữ, bỏ nếu không mở API công khai |
-| `txCollection` | tên collection giao dịch | idTenant | mục lục collection giao dịch: `from`, `to`, `count`, `bytes`, `sealed` |
-| `migration` | `<nguồn>@<thời điểm>` | `*` | nhật ký chuyển dữ liệu / nâng phiên bản schema (số đọc/ghi/bỏ qua, checksum, commit) |
+| `callcenter` | `access-service.callcenter` | idTenant | tên, `realm` Keycloak (26/26 tổng đài có, không trùng), `isActive`, apiKey (băm), cấu hình mail (bí mật mã hoá) |
+| `user` | `access-service.user` | idUser | email, realm… Một email **được** dùng ở nhiều tổng đài (idUser và tổng đài khác nhau); **trong một tổng đài email là duy nhất** với user chưa archive (dữ liệu cũ: 98 email trùng trong cùng tổng đài, đều do user `deleted` → chuyển thành `isArchived: true`; index unique một phần `(_m.kind, v1.email)` với `_m.isArchived: false`) |
+| `agent`, `role`, `team` | `user-service.{agent_,role_,team_}<cc>` | `_id` cũ | |
+| `integrator` | `third-party-service.integrator`, `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt`, `user-service.sipAccount_<cc>` | xem §10.1a | bí mật trong `v1.fields` mã hoá |
+| `clickToCall`, `button`, `key` | `third-party-service.clickToCall`, `access-service.{button,key}` | `_id` cũ | |
+| `apiEndpoint` | `access-service.endpoint` (12 doc, **không có idTenant**) | `_id` cũ | chép bộ mặc định vào từng tổng đài (26 × 12) → giới hạn tốc độ riêng từng tổng đài; bỏ nếu không mở API công khai |
+| `txCollection` | mới | tên collection giao dịch | mục lục collection giao dịch của tổng đài: `from`, `to`, `count`, `bytes`, `sealed` |
+| `migration` | mới | `<nguồn>@<thời điểm>` | nhật ký chuyển dữ liệu / nâng phiên bản schema của tổng đài (số đọc/ghi/bỏ qua, checksum, commit) |
 
 `timeNumber` = số giây kể từ mốc `2026-01-01 00:00:00`, 9 chữ số (đủ tới 2057): `02/01/2026 00:00:00` → `000086400`.
 Collection giao dịch mới được tạo khi collection đang ghi vượt ngưỡng (đề xuất 200 000 document hoặc 32 MB, cấu hình được);
 document `txCollection` cho biết khoảng thời gian của từng collection để chỉ mở đúng collection khi tìm/thống kê.
 
 - Mọi index bắt đầu bằng `_m.tenant`, rồi `_m.kind`, `_m.key` (unique `(_m.kind, _m.key)` trong mỗi collection cấu hình).
-- Xoá một tổng đài = drop `<idTenant>_*` + archive document có `_m.tenant = idTenant` trong `global_config`.
-- Tên tổng đài chỉ nằm ở `kind: tenant` (đổi tên không ảnh hưởng tên collection).
+- Xoá một tổng đài = drop `<idTenant>_*`. Không còn dữ liệu của tổng đài nằm ở collection dùng chung.
 - Giới hạn Atlas M0: **500 collection cho cả cluster** – 26 tổng đài × (1 cấu hình + ≥ 1 giao dịch) + 1 ≈ 53; quá giới hạn
   phải nâng M10. Phân quyền Atlas là theo database: chỉ integrate truy cập `omnibox`.
+- **Đăng nhập không cần bảng tra chung:** realm Keycloak (trong token OIDC) → idTenant: integrate dựng bảng
+  `realm → idTenant` từ `kind: callcenter` của các `<idTenant>_config` lúc khởi động (26 doc, cache RAM), hoặc mapper
+  Keycloak "hardcoded claim" đưa thẳng `idCallcenter` vào token; rồi tìm `kind: user` theo email trong `<idTenant>_config`.
 - **Không có khoá job** (`_distributed_job_leases` / `global_locks`): job đợt Firestore → Mongo viết idempotent (`_id` cố
   định = `callId`, id log), chạy trùng cũng không ghi trùng.
-- **Hoãn – hỏi lại người dùng khi làm tới tính năng ghi âm:** `record-service.domain`, `record-service.pbx` (không tạo
-  `global_domains`, `global_pbxs`).
+- **Hoãn – hỏi lại người dùng khi làm tới tính năng ghi âm:** `record-service.domain`, `record-service.pbx`.
 
-**10.1a – mọi kết nối bên ngoài khai báo theo bộ `integrator`**: SIP account **không** là thực thể riêng; như SMS
-(vietguy, fpt, nexmo, …) và CRM (HubSpot, Nhanh, Sapo, Mio, …), mỗi loại là một `kind: template` trong `global_config`
-(`template: sip`, `vietguy`, `hubspot`, …) và mỗi cấu hình cụ thể là một `kind: integrator` trong `<idTenant>_config`
-(`v1.templateName`, `v1.fields` – bí mật mã hoá). SIP: mỗi tài khoản 1 integrator `templateName: sip`, key
-`sip:<extension>@<domain>`, gán cho agent qua `agent.idSip`. Khớp với cách f-callbox đọc `gUserData.integrator[...]`.
+**10.1a – bộ tích hợp (`integrator`) và mẫu (`template`)** – SIP, SMS (vietguy, fpt, nexmo, …), CRM (HubSpot, Salesforce,
+Nhanh, …) đều khai báo theo cùng một bộ:
+
+- `kind: template` (trong `global_config`): bộ API (`v1.endpoints.<name>`) **dùng lại được** giữa các tổng đài, không có
+  bí mật. Ví dụ HubSpot: endpoint giống nhau cho mọi khách.
+- `kind: integrator` (trong `<idTenant>_config`): **mỗi bộ tích hợp khác nhau ở phần bí mật** (`v1.fields`, mã hoá), và
+  - `v1.templateName` (tuỳ chọn): dùng lại bộ API của template;
+  - `v1.endpoints.<name>` (tuỳ chọn): API **viết thẳng trong integrator** khi không dùng lại được, ví dụ Salesforce đã bị
+    tuỳ biến theo từng dự án; endpoint trùng tên thì bản trong integrator **ghi đè** bản của template.
+  - Tra endpoint: `integrator.v1.endpoints[name] ?? template(templateName).v1.endpoints[name]`.
+- SIP: mỗi tài khoản 1 integrator `templateName: sip`, key `sip:<extension>@<domain>`, gán cho agent qua `agent.idSip`.
+  Khớp với cách f-callbox đọc `gUserData.integrator[...]`.
+- Dữ liệu hiện có (Atlas, 2026-12-09):
+  - 38 template; 14 template được nhiều tổng đài dùng (vietguy 7, hubspot 6, zoho 6, salesforce 5, freshdesk 4, …),
+    20 template chỉ 1 tổng đài dùng, 4 không ai dùng.
+  - 132/206 endpoint gắn với template qua `idTemplate`.
+  - **74 endpoint kiểu cũ không có `idTemplate`**: có trường `integrator` (tên), nối với 23 integrator kiểu cũ (có
+    `integrator`, `host`, `fields`, `token`, không có `idTemplate`: freshdesk, pancake, bitrix24, getfly, zendesk,
+    pipedrive, zoho, dynamics, infobip, sogo, sms, zohodesk, freshsales). Cách chuyển (thành template theo tên
+    `integrator` hay viết thẳng vào từng integrator) chốt khi làm P3.
+  - Chưa có template: `sip`, `mio` (và `bitrix24`, `getfly`, `infobip`, `sms` của integrator kiểu cũ).
 
 **Firestore – database có tên `omnibox`** (client: `getFirestore(app, "omnibox")`), cùng quy ước tên collection:
 
@@ -420,7 +440,7 @@ document `txCollection` cho biết khoảng thời gian của từng collection 
 | `<idTenant>_secrets/<idUser>` | SIP (cả mật khẩu), credential tích hợp được giao cho client – chỉ chính user đọc |
 | `<idTenant>_inbox/<eventId>` | sự kiện riêng (trường `user`), TTL |
 | `<idTenant>_calls/<callId>`, `<idTenant>_agentLogs/<auto>` | giao dịch chờ job đợt đẩy sang Mongo, TTL sau khi đẩy |
-| `global_config/<kind>_<key>` | dữ liệu dùng chung (vd. `template`) – user đã đăng nhập chỉ đọc |
+| `global_config/template_<name>` | template dùng chung – user đã đăng nhập chỉ đọc |
 
 Mọi doc có `_m.tenant`. Rules: `match /{coll}/{id}` với `coll == request.auth.token.tenant + "_config"` (… `_inbox`,
 `_calls`, …) – không cần chia database. **RTDB** (một instance): `omnibox/<idTenant>/status/<idUser>`.
@@ -464,7 +484,7 @@ GET  /:idTenant/:idUser/:apiKey/:adapterName/:functionName?…   (đọc)      a
 POST /:idTenant/:idUser/:apiKey/:adapterName/:functionName     (ghi, JSON)  response: { success, result | error }
 ```
 
-Kiểm tra: `apiKey` khớp `global_config` `kind: tenant` của idTenant (băm) → `idUser` có trong `<idTenant>_config` và còn hoạt động →
+Kiểm tra: `apiKey` khớp `kind: callcenter` trong `<idTenant>_config` (băm) → `idUser` có trong `<idTenant>_config` và còn hoạt động →
 function được phép theo role. CORS cho `callbox.gcalls.co`, `call.gcalls.co`. Log và `_h[].api` luôn che `apiKey` thành `***`
 (key trong URL dễ lộ qua log Cloud Run, lịch sử trình duyệt, Referer → nên nhận thêm header `X-Api-Key`).
 
@@ -492,20 +512,20 @@ kết quả, `--dry-run`), test với Mongo giả.
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
-| `callcenter` (26) | config `callcenter` + `global_config` `kind: tenant` + tạo `<id>_config` | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · báo `cache-inv{cc}` |
-| `user` (1 739) | config `user` + `global_config` `kind: login` | `userGet`, `userFind` ↔ trường user trong `/session` | unique `realm:login` trong `global_config` · báo `cache-inv{user}` |
+| `callcenter` (26) | tạo `<id>_config` + `kind: callcenter` (gồm `realm`) | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · dựng bảng `realm → idTenant` cho đăng nhập · bí mật mail mã hoá |
+| `user` (1 739) | config `user` (807 user `deleted` → `isArchived`) | `userGet`, `userFind` ↔ trường user trong `/session` | email unique trong tổng đài với user chưa archive (index unique một phần); một email được dùng ở nhiều tổng đài |
 | `confirm` (9) | giao dịch `confirm` | `confirmCreate` ↔ `POST /confirm` | ngắn hạn → `isArchived` sau khi dùng |
 | `reminder` (835) | giao dịch `reminder` | `reminderList`, `reminderCreate` | thuộc CRM – cần chốt có giữ ở omnibox không |
-| `key` (22) | config `key` (+ băm vào `kind: tenant` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
+| `key` (22) | config `key` (+ băm vào `kind: callcenter` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
 | `button` (14) | config `button` | `buttonGet` | báo `callButtonInfo` |
-| `endpoint` (12) | `global_config` `kind: apiEndpoint` (tạm giữ) | `apiEndpointList` | giới hạn tốc độ m-api · bỏ nếu không mở API công khai |
+| `endpoint` (12) | `kind: apiEndpoint` chép vào từng `<idTenant>_config` (dữ liệu cũ không có idTenant) | `apiEndpointList` | giới hạn tốc độ riêng từng tổng đài · bỏ nếu không mở API công khai |
 
 **P3 – third-party-service**
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
-| `integrator` (105) | config `integrator` | `integratorList` ↔ `integrator` trong `/session` (bỏ `fields`, gom theo `host`/`templateName`), `integratorGet`, `integratorUpsert`, `integratorArchive` | `fields` chứa token → mã hoá · báo `integratorChanged/Deleted` + `epoch:meta` |
-| `template` (38) + `endpoint` (206) | `global_config` `kind: template`, key `name`; endpoint gộp vào `v1.endpoints.<name>` | `templateGet` (theo tên, kèm endpoints), `endpointByTemplate` ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique `name` + tên endpoint trong template · giữ transpose/untranspose `parameters` · archive template kéo theo integrator · gọi CRM ngoài không thuộc adapter `mongodb` |
+| `integrator` (105) | config `integrator`: `templateName` (dùng lại template) và/hoặc `endpoints` viết thẳng (không dùng lại được, vd. Salesforce tuỳ biến) – §10.1a | `integratorList` ↔ `integrator` trong `/session` (bỏ `fields`, gom theo `host`/`templateName`), `integratorGet`, `integratorUpsert`, `integratorArchive` | `fields` chứa token → mã hoá · báo `integratorChanged/Deleted` + `epoch:meta` |
+| `template` (38) + `endpoint` (206) | `global_config` `kind: template`, key `name`; 132 endpoint có `idTemplate` gộp vào `v1.endpoints.<name>`; 74 endpoint kiểu cũ (không `idTemplate`) chốt cách chuyển khi làm P3 (§10.1a) | `templateGet` (theo tên, kèm endpoints), `endpointResolve` (integrator → template) ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique `name` · giữ transpose/untranspose `parameters` · archive template kéo theo integrator · gọi CRM ngoài không thuộc adapter `mongodb` |
 | `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt` (15) | config `integrator`, `templateName` = tên nhà cung cấp (§10.1a); tạo thêm `kind: template` tương ứng (dữ liệu cũ chưa có) | function chung của integrator ↔ `hubspot{portalId}`, `nhanh{storeId}`, `sapo{tenant}`, `fpt{brands}`, `vietguy`, … trong `/session` | bí mật → mã hoá trong `fields` |
 | `clickToCall` (2) | config `clickToCall` | `clickToCallGet` | báo `callButtonInfo` |
 
@@ -650,6 +670,8 @@ listener**) → gộp cấu hình thành ít doc, bật cache offline; trạng t
   Identity Platform (1 tenant Identity Platform = 1 realm).
 - Client Keycloak: confidential, code flow, redirect URI `https://<firebase-project>.firebaseapp.com/__/auth/handler`
   (hoặc domain auth tuỳ chỉnh); thêm mapper đưa `idCallcenter` / role vào ID token.
+- Xác định tổng đài: realm (issuer của token) → idTenant qua bảng dựng từ `kind: callcenter` (§10.1), hoặc mapper
+  "hardcoded claim" `idCallcenter` trong mỗi realm; user: email trong `<idTenant>_config` `kind: user`.
 - Custom claim `tenant`, `role`, `idUser` do integrate gắn ở lần xác thực đầu (Admin SDK `setCustomUserClaims`), client
   làm mới ID token để Rules thấy claim.
 - Kiểm tra bảng giá Identity Platform cho OIDC (tính theo MAU, phần miễn phí cho OIDC/SAML rất nhỏ).
