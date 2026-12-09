@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================================
-#  ci-find-run.sh – cổng cây mã nguồn cho b-omnibox (App Hosting tự build từ source nên không dùng lại artifact).
+#  ci-find-run.sh – cổng cây mã nguồn cho b-omnibox (build dev làm cổng PR dev → test; không deploy).
 #  Tìm lần chạy b-omnibox.yml thành công trên <branch> có job <job> thành công và cây b-omnibox/ của commit đó
 #  TRÙNG HỆT cây b-omnibox/ của HEAD (merge PR tạo commit mới nhưng nội dung không đổi).
 #    bash b-omnibox/scripts/ci-find-run.sh <branch> "<job name>"

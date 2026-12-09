@@ -66,6 +66,15 @@ export class MongoStore implements Store {
       name: "user_email_active",
       partialFilterExpression: { "_m.kind": "user", "_m.isArchived": false },
     });
+    // tra agent theo SIP / team (§10.4 P1)
+    await c.createIndex({ "_m.kind": 1, "v1.idSip": 1 }, {
+      name: "agent_idSip",
+      partialFilterExpression: { "_m.kind": "agent" },
+    });
+    await c.createIndex({ "_m.kind": 1, "v1.idTeam": 1 }, {
+      name: "agent_idTeam",
+      partialFilterExpression: { "_m.kind": "agent" },
+    });
     this.indexed.add(name);
   }
 }

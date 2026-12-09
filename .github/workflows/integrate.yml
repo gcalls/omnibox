@@ -25,6 +25,18 @@ on:
     branches: [dev]
     paths: ['integrate/**', '.github/workflows/integrate.yml']
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'deploy = luồng của nhánh; inspect = đọc schema Mongo (chỉ đọc); migrate = chuyển dữ liệu'
+        type: choice
+        options: [deploy, inspect, migrate]
+        default: deploy
+      args:
+        description: 'inspect: --db user-service --prefix agent_ | migrate: --source <db.collection> [--tenant x] [--dry-run]'
+        default: ''
+      mode:
+        description: 'env trong 1config (inspect/migrate)'
+        default: dev
 
 concurrency:
   group: integrate-${{ github.event_name }}-${{ github.ref }}
@@ -48,7 +60,7 @@ jobs:
   # ============================== dev-* / PR → dev: kiểm tra ==============================
   check:
     name: Check (deno + docker)
-    if: github.event_name == 'pull_request' || startsWith(github.ref_name, 'dev-')
+    if: (github.event_name == 'pull_request' || startsWith(github.ref_name, 'dev-')) && (github.event_name != 'workflow_dispatch' || inputs.task == 'deploy')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,7 +83,7 @@ jobs:
   # ============================== dev / test / main: deploy Cloud Run ==============================
   deploy:
     name: ${{ github.ref_name == 'main' && 'Deploy production (tag prod)' || github.ref_name == 'test' && 'Deploy test (tag test)' || 'Build + deploy dev (tag dev)' }}
-    if: github.event_name != 'pull_request' && contains(fromJSON('["dev","test","main"]'), github.ref_name)
+    if: github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.task == 'deploy') && contains(fromJSON('["dev","test","main"]'), github.ref_name)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -158,6 +170,38 @@ jobs:
         if: github.ref_name == 'main'
         continue-on-error: true   # domain mapping / chứng chỉ có thể chưa sẵn sàng
         run: BASE_URL="https://${{ steps.cfg.outputs.domain }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/1config.sh clean
+
+  # ============================== khi cần: đọc schema / chuyển dữ liệu (máy local không vào được Atlas) ==============================
+  data:
+    name: ${{ inputs.task == 'migrate' && 'Migrate' || 'Inspect' }} (${{ inputs.args }})
+    if: github.event_name == 'workflow_dispatch' && (inputs.task == 'inspect' || inputs.task == 'migrate')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - name: 1config → cp.sh
+        run: bash scripts/1config.sh unpack && bash 1config/cp.sh "${{ inputs.mode }}"
+      - name: ${{ inputs.task }}
+        env:
+          TASK: ${{ inputs.task }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          read -ra argv <<< "$ARGS"
+          script=scripts/inspect.ts; [ "$TASK" = migrate ] && script=scripts/migrate.ts
+          deno run -A --env-file=.env "$script" "${argv[@]}" | tee /tmp/out.md
+          { echo "### integrate $TASK $ARGS"; echo; cat /tmp/out.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ inputs.task }}-output
+          path: /tmp/out.md
+          if-no-files-found: ignore
       - name: Dọn cấu hình đã giải mã
         if: always()
         run: bash scripts/1config.sh clean
