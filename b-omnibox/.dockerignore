@@ -1,0 +1,8 @@
+**/node_modules
+**/.env
+**/1config
+1config.tar.gpg
+**/*.log
+**/Dockerfile
+**/.dockerignore
+README.md

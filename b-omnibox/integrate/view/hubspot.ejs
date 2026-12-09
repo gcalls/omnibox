@@ -1,0 +1,182 @@
+<button type="button" class="btn btn-primary" data-toggle="modal" data-target="#hubspot-add"><i class="material-icons">add</i>
+	Add</button>
+<div class="modal fade" id="hubspot-add" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Add Hubspot API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="hubspot-add-form">
+					<p class="error"></p>
+					<div class="form-group">
+						<label for="hubspot-add-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="hubspot-add-idcallcenter" placeholder="aaaaaaaaaa">
+					</div>
+					<div class="form-group">
+						<label for="hubspot-add-hapikey">Hubspot API Key *</label>
+						<input type="text" class="form-control" id="hubspot-add-hapikey" placeholder="xxxxxxxx-yyyy-zzzz-tttt-vvvvvvvvvvvv">
+					</div>
+					<div class="form-group">
+						<label for="hubspot-add-description">Description</label>
+						<textarea class="form-control" id="hubspot-add-description" placeholder="You can write anything here as notes, e.g. company name"
+						 rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="hubspot-add-checkIncoming">Check incoming call *</label>
+						<select id="hubspot-add-checkIncoming" class="form-control">
+							<option selected value="false">False</option>
+							<option value='true'>True</option>
+						</select>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="hubspot-add-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="hubspot-view" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Agents of Gcalls callcenter</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<ul class="list-group"></ul>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="hubspot-update" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Update Hubspot API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div id="hubspot-update-form">
+					<p class="error"></p>
+					<input type="text" disabled style="display:none;" id="hubspot-update-id">
+					<div class="form-group">
+						<label for="hubspot-update-idcallcenter">Gcalls Callcenter ID *</label>
+						<input type="text" class="form-control" id="hubspot-update-idcallcenter" disabled>
+					</div>
+					<div class="form-group">
+						<label for="hubspot-update-hapikey">Hubspot API Key *</label>
+						<input type="text" class="form-control" id="hubspot-update-hapikey">
+					</div>
+					<div class="form-group">
+						<label for="hubspot-update-description">Description</label>
+						<textarea class="form-control" id="hubspot-update-description" rows="3"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="hubspot-update-checkIncoming">Check incoming call *</label>
+						<select id="hubspot-update-checkIncoming" class="form-control">
+							<option value="false">False</option>
+							<option value='true'>True</option>
+						</select>
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+				<button type="button" class="btn btn-primary" id="hubspot-update-btn">Save</button>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="modal fade" id="hubspot-delete" tabindex="-1" role="dialog">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">Delete Hubspot API key</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<input type="text" disabled style="display:none;" id="hubspot-delete-id">
+				<p>Are you sure you want to delete this Hubspot API Key?</p>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">No</button>
+				<button type="button" class="btn btn-primary" id="hubspot-delete-btn">Yes</button>
+			</div>
+		</div>
+	</div>
+</div>
+<table class="table table-bordered text-center" id="hubspot-table" style="word-break: break-word;">
+	<thead class="thead-dark">
+		<tr>
+			<th style="width: 10%;">Callcenter ID</th>
+			<th style="width: 10%;">HAPI key</th>
+			<th style="width: 10%;">Portal ID</th>
+			<th style="width: 10%;">Description</th>
+			<th style="width: 10%;">Check Incoming</th>
+			<th style="width: 10%;">Refresh token</th>
+			<th style="width: 20%;">Access token</th>
+			<th style="width: 10%;">Token retrieved at</th>
+			<th style="width: 10%;">Token renewed at</th>
+			<th style="width: 10%;">Actions</th>
+		</tr>
+	</thead>
+	<tbody>
+		<%  hubspots.forEach(function (item) { %>
+		<tr id="<%=item._id%>">
+			<td>
+				<%=item.idCallcenter%>
+			</td>
+			<td>
+				<%=item.hapikey%>
+			</td>
+			<td>
+				<%=item.portalId%>
+			</td>
+			<td>
+				<%=item.description%>
+			</td>
+			<% if(item.checkIncoming!=='true' && item.checkIncoming!=='false'){ %>
+				<td>
+					false
+				</td>
+			  <% } else{ %>  
+				<td>
+					<%=item.checkIncoming%>
+				</td>
+			 <% } %>
+			<td>
+				<%=item.refresh_token%>
+			</td>
+			<td>
+				<%=item.access_token%>
+			</td>
+			<td>
+				<%=item.retrievedAt%>
+			</td>
+			<td>
+				<%=item.renewedAt%>
+			</td>
+			<td>
+				<i class="material-icons view-btn">view_list</i>
+				<i class="material-icons update-btn">create</i>
+				<i class="material-icons delete-btn">clear</i>
+			</td>
+		</tr>
+		<% }) %>
+	</tbody>
+</table>
