@@ -287,6 +287,9 @@ MONGO_SRV="$NEW" node scripts/mongo-schema.js > mongo-schema-atlas.md
 - [ ] IP Access List Atlas cho App Hosting (không có IP cố định): `0.0.0.0/0` hay M10 + private endpoint
 - [x] Bổ sung collection thiếu, xoá `customer-service` + `access-service.flowid` khỏi Atlas (2026-12-09, §9)
 - [ ] Refactor dữ liệu cho integrate.gcalls.co theo kế hoạch §10 (thay `access.request(...)` bằng adapter `mongodb`)
+- [ ] call.gcalls.co đọc/ghi Firestore + RTDB trực tiếp, integrate chỉ xác thực lần đầu + admin + job đợt (§12)
+- [ ] Firebase Auth (Identity Platform) OIDC với Keycloak nhiều realm (§12.4)
+- [ ] 3 câu hỏi để lại (§13)
 - [ ] Integrator `GCALLS` cho dữ liệu hoạt động (loại 1)
 - [ ] Đồng bộ dữ liệu phát sinh sau mốc backup (2026-12-08 12:45 UTC) trước khi b-omnibox chuyển hẳn sang Atlas
   (chạy lại `mongo-migrate.sh` với backup mới, sau khi xoá các DB tương ứng trên Atlas)
@@ -361,6 +364,8 @@ với mobile.gcalls.co (§10.5).
 Mã nguồn: thư mục **`integrate/`** trên nhánh `dev-1.1.0-backend` (Deno + Hono + TS, `npm:mongodb@6`, Cloud Run
 `integrate`, luồng `dev-*` → `dev` → `test` → `main` = integrate.gcalls.co; xem `integrate/README.md`).
 Nguồn: 4 DB cũ trên Atlas (§9). Đích: cấu trúc mới dưới đây, cùng cluster.
+**Cập nhật §12:** không dùng máy chủ gcallsce, không còn Redis phía omnibox; call.gcalls.co làm việc trực tiếp với
+Firestore/RTDB, integrate chỉ xác thực lần đầu, admin, thay đổi hàng loạt và job đợt.
 
 ### 10.1 Database và collection
 
@@ -487,3 +492,130 @@ so bản ghi không đổi) để tránh lệch giả; đăng nhập lại trư�
 4. Phần ghi agent/role/team/user/callcenter: integrate chỉ đọc (gcallsce là nguồn chuẩn, đồng bộ qua webhook – đề xuất) hay được ghi.
 5. 7 collection provider: chỉ v1 dạng cũ, hay thêm v2 theo dạng `integrator`.
 6. Giữ `reminder` ở omnibox hay trả về gcallsce.
+
+---
+
+## 11. Quy hoạch lại kênh Redis (gcallsce – chỉ áp dụng khi chạy lại máy chủ gcallsce)
+
+Hiện **không dùng máy chủ gcallsce**, nên phía omnibox **không còn Redis** (thay bằng Firestore/RTDB, §12). Mục này ghi lại
+phương án cho gcallsce nếu chạy lại, và các lỗi đang có trong code cũ.
+
+### 11.1 Hiện trạng – lộn xộn và lộ dữ liệu
+
+- m-web, m-mobile `PSUBSCRIBE *`: mọi node nhận **mọi** message của **mọi** tổng đài; tên kênh theo loại sự kiện
+  (`agentUpdated`, `hubspotUpdated`, `integratorChanged`, … khoảng 30 kênh).
+- Mọi message được phát cho cả tổng đài: `io.to(idCallcenter).emit('message', {type: channel, message})`
+  (m-web `server/lib/pubsub.js:602`, m-mobile `lib/pubsub.js:303`) → `recordFetched` (link ghi âm), `smsInbound` (số điện
+  thoại, nội dung SMS) của một agent tới **mọi agent** trong tổng đài.
+- `io.emit(msg.data.creator, {smsData…})` (m-web `pubsub.js:593`) và `webDirectUserEmit` → `io.emit(target, …)`: phát cho
+  **mọi socket của mọi tổng đài** trên node, tên sự kiện là userId.
+- Relay extension ↔ callbox theo room `tabId` không kiểm tra tab có thuộc user.
+
+### 11.2 Phương án – 3 tầng, tên sự kiện nằm trong payload
+
+| Tầng | Kênh Redis = room socket.io | Dùng cho |
+|---|---|---|
+| user | `u:{idTenant}:{idUser}` | sự kiện riêng một người |
+| tổng đài | `t:{idTenant}` | sự kiện cả tổng đài cần biết |
+| hệ thống | `sys:{topic}`; giữ nguyên `contacthub:*`, `bull:*` | bên tiêu thụ là service (b-filter, m-api, contacthub, m-access) |
+
+Payload chung: `{ v:1, id:<eventId uuid>, type, ts, src, tenant, user, data }`.
+
+| Kênh cũ | Kênh mới |
+|---|---|
+| `socketConnected`, `socketDisconnected`, `callingToggled`, `agentStatusUpdated` | `sys:presence` (m-access gom trạng thái) |
+| `callcenterStatusUpdated` | `t:{cc}` |
+| `agentUpdated` | `t:{cc}` (danh sách agent) + `u:{cc}:{uid}` (SIP, quyền của chính người đó) |
+| `integratorChanged/Deleted`, `hubspot*`, `vietguy*`, `fpt*`, `sapo*`, `nhanh*`, `mio*`, `nexmo*` | `t:{cc}` `type:"config"`, `data:{kind, op, id}` (16 kênh → 1) |
+| `recordFetched`, `smsInbound`, `callButtonInfo`, `webDirectUserEmit`, `signin/pushout/logout`, reminder | `u:{cc}:{uid}` (chỉ người đó) |
+| relay extension ↔ callbox | `u:{cc}:{uid}` + `tabId` trong `data`, room `tab:{tabId}` sau khi xác minh tab thuộc user |
+| `contacthub:cache-inv`, `contacthub:sync-window`, `bull:*` | giữ nguyên |
+
+Node m-web `SUBSCRIBE` đúng kênh `u:`/`t:` khi socket đầu tiên của user/tổng đài vào, `UNSUBSCRIBE` khi socket cuối rời
+(đếm tham chiếu) – không còn `PSUBSCRIBE *`. Tên sự kiện socket gửi cho client giữ nguyên → f-contact-app không phải sửa.
+Chuyển không gián đoạn: `publishEvent(scope, type, data)` phát song song kênh cũ + mới → m-web, m-access chuyển sang kênh mới
+→ bỏ kênh cũ. Pub/sub vẫn có thể mất message khi node mất kết nối: client tải lại dữ liệu khi kết nối lại.
+
+---
+
+## 12. Chuyển tải sang Firestore / RTDB – call.gcalls.co làm việc trực tiếp
+
+**Nguyên tắc (đã chốt 2026-12-09):** call.gcalls.co đọc/ghi **Firestore + Realtime Database** trực tiếp. integrate.gcalls.co
+(Cloud Run, tính tiền theo request; WebSocket bị tính suốt thời gian mở kết nối) chỉ dùng cho:
+
+1. **Xác thực lần đầu**: nhận Firebase ID token → xác định tổng đài + user → gắn custom claim (`tenant`, `role`, `idUser`)
+   → ghi sẵn / làm mới bản chiếu cấu hình trên Firestore → trả cấu hình cho client.
+2. **Công tác admin**: CRUD cấu hình, **thay đổi hàng loạt** → ghi Mongo Atlas (nguồn chuẩn) + ghi sẵn bản chiếu Firestore.
+3. **Job đợt** (Cloud Scheduler, ví dụ 15 phút/lần): đẩy dữ liệu giao dịch từ Firestore sang Mongo (`insertMany` vào
+   collection giao dịch §10.1), xoá bản trên Firestore bằng TTL.
+
+Redis và Mongo **không** mở cho trình duyệt (Redis không phân quyền theo user/tổng đài; Atlas Data API đã EOL 30/09/2025).
+
+### 12.1 Tương tác của call.gcalls.co
+
+| Tương tác (mobile.gcalls.co cũ) | Sau refactor | Cloud Run |
+|---|---|---|
+| `/signin`, `/session` | Firebase Auth (OIDC Keycloak, §12.4) + 1 request integrate lần đầu; sau đó đọc doc Firestore | 1 lần/phiên |
+| `/agents/all` | Firestore `tenants/{t}/directory` (1 doc) + RTDB `status/{t}` | 0 |
+| `PUT /agent/status`, socket trạng thái | RTDB `status/{t}/{u}` (client ghi, `onDisconnect()` → offline) | 0 |
+| lịch sử trạng thái (`agentLogs`) | client ghi thêm `tenants/{t}/agentLogs/{auto}` → job đợt → Mongo | 1/đợt |
+| ghi calllog | client ghi `tenants/{t}/calls/{callId}` (idempotent theo callId) → job đợt → Mongo | 1/đợt |
+| bảng giám sát (`callcenterStatusUpdated`) | listener RTDB `status/{t}` | 0 |
+| sự kiện riêng (`smsInbound`, `recordFetched`, `callButtonInfo`) | `tenants/{t}/users/{u}/inbox/{eventId}` (TTL 7 ngày); bên phát là webhook → integrate, hoặc widget click-to-call ghi trực tiếp (App Check) | theo sự kiện |
+| relay extension ↔ callbox | `postMessage` / `BroadcastChannel` trong trình duyệt | 0 |
+| gọi CRM ngoài, gửi SMS | client gọi trực tiếp bằng cấu hình nhận lúc xác thực lần đầu; **ngoại lệ** đi qua integrate: nhà cung cấp chặn CORS hoặc chỉ có `http://` (vd. vietguy `http://cloudsms.vietguys.biz:8088` – trình duyệt chặn mixed content), hoặc secret không được lộ cho agent | chỉ ngoại lệ |
+| job định kỳ, khoá | Cloud Scheduler → integrate; khoá `omniboxdb.locks` | theo lịch |
+
+### 12.2 Dữ liệu trên Firestore / RTDB
+
+| Đường dẫn | Nội dung | Ai ghi |
+|---|---|---|
+| `tenants/{t}` | cấu hình tổng đài gộp 1 doc (callcenter, integrator bỏ `fields`, provider bỏ secret, template, endpoint cần dùng) | integrate (Admin SDK) |
+| `tenants/{t}/directory/agents` | danh sách agent/role/team gộp 1 doc | integrate |
+| `tenants/{t}/users/{u}` | hồ sơ, role, quyền | integrate |
+| `tenants/{t}/users/{u}/private/secrets` | SIP (cả mật khẩu – softphone cần để đăng ký), credential tích hợp được phép giao cho client | integrate; chỉ chính user đọc |
+| `tenants/{t}/users/{u}/inbox/{eventId}` | sự kiện riêng, TTL | integrate / webhook; user chỉ sửa cờ đã đọc |
+| `tenants/{t}/calls/{callId}`, `tenants/{t}/agentLogs/{auto}` | giao dịch chờ đẩy sang Mongo, TTL sau khi đẩy | client (Rules kiểm `tenant`, `idUser`, kiểu trường) |
+| RTDB `status/{t}/{u}` | trạng thái online / Ready / Break / DND | chính user |
+
+Rules: mọi đường dẫn bắt buộc `request.auth.token.tenant == t`; doc cấu hình chỉ Admin SDK ghi; client chỉ ghi trạng thái,
+giao dịch và cờ inbox của chính mình. Chi phí: Firestore tính theo số document đọc/ghi (mỗi thay đổi = 1 lần đọc **cho mỗi
+listener**) → gộp cấu hình thành ít doc, bật cache offline; trạng thái online đặt ở RTDB (tính theo băng thông, có
+`onDisconnect`) thay vì Firestore.
+
+### 12.3 Ảnh hưởng tới kế hoạch §10
+
+- Bỏ phần "báo service khác qua Redis / `cache-inv` / `epoch`" → thay bằng **ghi sẵn bản chiếu Firestore** sau mỗi lần ghi
+  cấu hình (P0 thêm `src/projection.ts`).
+- Collection giao dịch trên Mongo ghi theo **đợt** từ Firestore; tính ngưỡng tạo collection mới theo đợt.
+- P0 thêm endpoint xác thực lần đầu (xác thực bằng Firebase ID token, không dùng `apiKey` trong URL) và job đợt.
+  Route `/:idTenant/:idUser/:apiKey/:adapterName/:functionName` giữ cho admin, thay đổi hàng loạt và so I/O.
+- P5: `sessionCompose` → doc Firestore + Rules; các function đọc vẫn giữ để so I/O và cho admin.
+
+### 12.4 Firebase Auth dùng OIDC với Keycloak hiện tại
+
+- Keycloak (auth.gcalls.co) chạy **nhiều realm**: m-mobile chọn realm theo `?tenant=` (rồi lưu vào session), không có thì
+  dùng `defaultRealm` (`m-mobile-service/app.js:32-40`, `keycloak-connect-multirealm`).
+- Firebase Auth cần **nâng cấp Identity Platform** để dùng provider OIDC. Mỗi realm một provider `oidc.<realm>` (issuer
+  `https://auth.gcalls.co/realms/<realm>`, hoặc `/auth/realms/<realm>` với Keycloak cũ), hoặc dùng multi-tenancy của
+  Identity Platform (1 tenant Identity Platform = 1 realm).
+- Client Keycloak: confidential, code flow, redirect URI `https://<firebase-project>.firebaseapp.com/__/auth/handler`
+  (hoặc domain auth tuỳ chỉnh); thêm mapper đưa `idCallcenter` / role vào ID token.
+- Custom claim `tenant`, `role`, `idUser` do integrate gắn ở lần xác thực đầu (Admin SDK `setCustomUserClaims`), client
+  làm mới ID token để Rules thấy claim.
+- Kiểm tra bảng giá Identity Platform cho OIDC (tính theo MAU, phần miễn phí cho OIDC/SAML rất nhỏ).
+- Keycloak vẫn phải chạy: cần xác định Keycloak đang ở máy chủ nào khi không dùng máy chủ gcallsce.
+
+---
+
+## 13. Câu hỏi để lại – giải quyết khi làm đến
+
+1. **Đáp án mẫu để so I/O**: mobile.gcalls.co (và auth.gcalls.co / record.gcalls.co) còn chạy không khi không dùng máy chủ
+   gcallsce? Nếu không: so function mới với dữ liệu cũ trên Atlas (§9) bằng `deno test` thay cho console trình duyệt.
+2. **Mẫu SMS và danh bạ của tổng đài không có CRM ngoài** (`customer-service.template_*`, `contact_*` đã xoá khỏi Atlas,
+   còn trong backup): đưa `template_` về `<t>_config` (`kind: smsTemplate`) hoặc doc Firestore của tổng đài; danh bạ bỏ
+   hay chuyển một phần sang Firestore.
+3. **Nguồn link ghi âm** (`recordFetched`): b-record-service (record.gcalls.co) còn chạy không; nếu không, f-callbox lấy
+   link ghi âm từ PBX hay integrate.
+
+Các điểm cần chốt trước P0 vẫn ở §10.6.
