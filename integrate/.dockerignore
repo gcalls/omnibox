@@ -4,3 +4,5 @@
 *.md
 scripts/
 src/*_test.ts
+src/**/*_test.ts
+rules/

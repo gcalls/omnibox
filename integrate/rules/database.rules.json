@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "omnibox": {
+      "$t": {
+        "status": {
+          ".read": "auth != null && auth.token.tenants != null && auth.token.tenants[$t] != null",
+          "$u": {
+            ".write": "auth != null && auth.token.tenants != null && auth.token.tenants[$t] === $u",
+            ".validate": "newData.hasChildren(['state', 'at']) && newData.child('state').isString() && newData.child('at').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+// Firestore Security Rules – project omnibox-515602, database (default), asia-southeast1.
+// Bản ĐẦY ĐỦ cho database (default): giữ nguyên khối sdk demo + f-callbox (từ sdk/firestore.rules) và thêm khối
+// omnibox (§12.2 note.md). Publish tay: Firebase Console → Firestore → Rules (dán cả file) – chưa publish ở P0.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- sdk demo + f-callbox (giữ nguyên)
+    match /sdk-call-demo/{id} {
+      allow create: if request.resource.data.keys().hasAll(['_id', 'call_id', 'direction', 'status', 'start', 'end'])
+                    && request.resource.data.direction in ['incoming', 'outgoing']
+                    && request.resource.data.size() <= 30;
+    }
+    match /sip/{domain}/calllogs/{id} {
+      allow create: if domain.matches('^[a-z0-9.-]+$')
+                    && request.resource.data.keys().hasAll(['_id', 'call_id', 'direction', 'status', 'start', 'end', 'sip_uri'])
+                    && request.resource.data.direction in ['incoming', 'outgoing']
+                    && request.resource.data.size() <= 80;
+    }
+
+    // ---------------------------------------------------------------- omnibox (integrate.gcalls.co)
+    // Tên collection: <idTenant>_<loại>; claim (do POST /auth/session gắn): tenants: { "<idTenant>": "<idUser>" }.
+    // Doc cấu hình chỉ Admin SDK (integrate) ghi; client chỉ ghi trạng thái, giao dịch và cờ inbox của chính mình.
+    function tenantOf(coll) { return coll.split('_')[0]; }
+    function kindOf(coll) { return coll.split('_')[1]; }
+    function me(t) {
+      return request.auth != null && request.auth.token.tenants is map && t in request.auth.token.tenants
+        ? request.auth.token.tenants[t] : null;
+    }
+    function isOmnibox(coll) {
+      return coll.matches('^[A-Za-z0-9][A-Za-z0-9.-]*_(config|secrets|inbox|calls|agentLogs)$');
+    }
+
+    match /global_config/{id} {
+      allow read: if request.auth != null && request.auth.token.tenants is map;
+    }
+
+    match /{coll}/{id} {
+      // cấu hình gộp: tenant, directory, user_<chính mình>
+      allow read: if isOmnibox(coll) && kindOf(coll) == 'config' && me(tenantOf(coll)) != null
+                  && (id in ['tenant', 'directory'] || id == 'user_' + me(tenantOf(coll)));
+      // bí mật (SIP, credential được giao cho client): chỉ chính user đọc
+      allow read: if isOmnibox(coll) && kindOf(coll) == 'secrets' && me(tenantOf(coll)) == id;
+      // sự kiện riêng: đọc + chỉ sửa cờ đã đọc
+      allow read: if isOmnibox(coll) && kindOf(coll) == 'inbox' && me(tenantOf(coll)) == resource.data.user;
+      allow update: if isOmnibox(coll) && kindOf(coll) == 'inbox' && me(tenantOf(coll)) == resource.data.user
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
+      // giao dịch chờ job đợt đẩy sang Mongo: chỉ tạo, đúng tenant/user, _flushedAt = null (job lọc theo trường này)
+      allow create: if isOmnibox(coll) && kindOf(coll) in ['calls', 'agentLogs']
+                    && me(tenantOf(coll)) != null
+                    && request.resource.data.idUser == me(tenantOf(coll))
+                    && request.resource.data._m.tenant == tenantOf(coll)
+                    && request.resource.data._flushedAt == null
+                    && request.resource.data.size() <= 80;
+      allow read: if isOmnibox(coll) && kindOf(coll) in ['calls', 'agentLogs']
+                  && me(tenantOf(coll)) == resource.data.idUser;
+    }
+
+    // Mọi thứ khác: chặn.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
