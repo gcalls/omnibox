@@ -1,4 +1,4 @@
-// Smoke: BASE_URL/healthz (công khai) + BASE_URL/healthz/mongo (Basic auth, ping Mongo Atlas).
+// Smoke: BASE_URL/health (công khai) + BASE_URL/health/mongo (Basic auth, ping Mongo Atlas).
 //   BASE_URL=… BASIC_AUTH_USER=… BASIC_AUTH_PASS=… EXPECT_COMMIT=… deno run --allow-net --allow-env scripts/smoke.ts
 const base = (Deno.env.get("BASE_URL") ?? "http://localhost:8080").replace(/\/$/, "");
 const user = Deno.env.get("BASIC_AUTH_USER") ?? "";
@@ -22,20 +22,20 @@ async function poll(path: string, init: RequestInit = {}, tries = 20) {
   throw new Error(`${path} FAIL: ${last}`);
 }
 
-const h = await poll("/healthz");
+const h = await poll("/health");
 if (expect && h.commit !== expect) throw new Error(`commit ${h.commit} ≠ ${expect}`);
-console.log("✔ /healthz", JSON.stringify(h));
+console.log("✔ /health", JSON.stringify(h));
 
-const noAuth = await fetch(base + "/healthz/mongo");
+const noAuth = await fetch(base + "/health/mongo");
 await noAuth.body?.cancel();
-if (noAuth.status !== 401) throw new Error(`/healthz/mongo không auth phải 401, nhận ${noAuth.status}`);
-console.log("✔ /healthz/mongo không auth → 401");
+if (noAuth.status !== 401) throw new Error(`/health/mongo không auth phải 401, nhận ${noAuth.status}`);
+console.log("✔ /health/mongo không auth → 401");
 
 if (!skipMongo) {
   const m = await poll(
-    "/healthz/mongo",
+    "/health/mongo",
     { headers: { Authorization: "Basic " + btoa(`${user}:${pass}`) } },
     5,
   );
-  console.log(`✔ /healthz/mongo ${m.ms}ms, ${m.databases?.length ?? 0} database`);
+  console.log(`✔ /health/mongo ${m.ms}ms, ${m.databases?.length ?? 0} database`);
 }

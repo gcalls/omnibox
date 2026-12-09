@@ -9,7 +9,7 @@ export function mongo(srv: string): MongoClient {
   return client;
 }
 
-/** ping + danh sách database (chỉ đọc) – dùng cho /healthz/mongo. */
+/** ping + danh sách database (chỉ đọc) – dùng cho /health/mongo. */
 export async function mongoHealth(
   srv: string,
 ): Promise<{ ok: boolean; ms: number; databases?: string[]; error?: string }> {
