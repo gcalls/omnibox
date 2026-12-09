@@ -1,0 +1,148 @@
+# =====================================================================================
+#  CI/CD integrate/ (integrate.gcalls.co – Deno + Hono, thay mobile.gcalls.co + auth.gcalls.co cho call.gcalls.co)
+#  → Google Cloud Run (omnibox-515602, asia-southeast1). Build MỘT lần ở dev, test/main dùng lại đúng image đó.
+#
+#    dev-*  ─push / PR → dev─►  Check: deno fmt/lint/check/test + docker build + smoke local (/healthz)
+#    dev    ─merge─►  Build + deploy dev: image <AR>/integrate:<cây integrate/> → integrate-dev → smoke (+ Mongo)
+#     │ PR dev → test  (branch-flow: cần "Build + deploy dev (integrate-dev)" khớp cây)
+#    test   ─merge─►  Deploy test: cùng image → integrate-test → smoke (+ Mongo)
+#     │ PR test → main (cổng: "Deploy test (integrate-test)" khớp cây)
+#    main   ─merge─►  Deploy production: cùng image → integrate (integrate.gcalls.co) → smoke (+ Mongo)
+#
+#  Cấu hình: integrate/1config.tar.gpg → scripts/1config.sh unpack → 1config/cp.sh <mode> → .env + .deploy/
+#  (env.yaml cho Cloud Run, cloudrun.env: project/region/service/SA/WIF). Secret DUY NHẤT: ONECONFIG_GPG_PASSPHRASE.
+#  Đăng nhập Google: WIF → play-publisher@omnibox-515602 (cũng là service account runtime của Cloud Run).
+# =====================================================================================
+name: integrate
+
+on:
+  push:
+    branches: ['dev-*', dev, test, main]
+    paths: ['integrate/**', '.github/workflows/integrate.yml']
+  pull_request:
+    branches: [dev]
+    paths: ['integrate/**', '.github/workflows/integrate.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: integrate-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read     # cổng cây mã nguồn
+  id-token: write   # OIDC → WIF
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ONECONFIG_GPG_PASSPHRASE: ${{ secrets.ONECONFIG_GPG_PASSPHRASE }}
+  DENO_VERSION: v2.x
+
+defaults:
+  run:
+    working-directory: integrate
+
+jobs:
+  # ============================== dev-* / PR → dev: kiểm tra ==============================
+  check:
+    name: Check (deno + docker)
+    if: github.event_name == 'pull_request' || startsWith(github.ref_name, 'dev-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - name: fmt / lint / type-check / test
+        run: deno task check && deno task test
+      - name: docker build
+        run: docker build -t integrate:ci .
+      - name: Smoke local (container, không Mongo)
+        run: |
+          docker run -d --name it -p 8080:8080 -e BASIC_AUTH_USER=ci -e BASIC_AUTH_PASS=ci -e APP_COMMIT=ci integrate:ci
+          BASE_URL=http://localhost:8080 EXPECT_COMMIT=ci SKIP_MONGO=1 deno run --allow-net --allow-env scripts/smoke.ts \
+            || { docker logs it; exit 1; }
+      - name: Summary
+        run: echo "### integrate – check OK · cây \`$(git rev-parse HEAD:integrate)\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================== dev / test / main: deploy Cloud Run ==============================
+  deploy:
+    name: ${{ github.ref_name == 'main' && 'Deploy production (integrate)' || github.ref_name == 'test' && 'Deploy test (integrate-test)' || 'Build + deploy dev (integrate-dev)' }}
+    if: github.event_name != 'pull_request' && contains(fromJSON('["dev","test","main"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - name: Cổng cây mã nguồn
+        if: github.ref_name != 'dev'
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then bash scripts/ci-find-run.sh test "Deploy test (integrate-test)"
+          else bash scripts/ci-find-run.sh dev "Build + deploy dev (integrate-dev)"; fi
+      - name: 1config → cp.sh
+        id: cfg
+        run: |
+          case "$GITHUB_REF_NAME" in main) mode=production ;; test) mode=test ;; *) mode=dev ;; esac
+          bash scripts/1config.sh unpack
+          bash 1config/cp.sh "$mode"
+          set -a; . .deploy/cloudrun.env; set +a
+          case "$GITHUB_REF_NAME" in main) svc=$SERVICE_PROD ;; test) svc=$SERVICE_TEST ;; *) svc=$SERVICE_DEV ;; esac
+          tree=$(git rev-parse HEAD:integrate)
+          img="$REGION-docker.pkg.dev/$GCP_PROJECT/$AR_REPO/$IMAGE"
+          echo "APP_COMMIT: \"${GITHUB_SHA::7}\"" >> .deploy/env.yaml
+          # bí mật cho smoke (mask)
+          u=$(sed -n 's/^BASIC_AUTH_USER=//p' .env); p=$(sed -n 's/^BASIC_AUTH_PASS=//p' .env)
+          echo "::add-mask::$p"
+          { echo "BASIC_AUTH_USER=$u"; echo "BASIC_AUTH_PASS=$p"; } >> "$GITHUB_ENV"
+          { echo "mode=$mode"; echo "svc=$svc"; echo "tree=$tree"; echo "image=$img:$tree"; echo "registry=$REGION-docker.pkg.dev"
+            echo "project=$GCP_PROJECT"; echo "region=$REGION"; echo "sa=$RUNTIME_SA"; echo "domain=$PUBLIC_DOMAIN"
+            echo "wif_provider=$WIF_PROVIDER"; echo "wif_sa=$WIF_SERVICE_ACCOUNT"
+            echo "min=$MIN_INSTANCES"; echo "max=$MAX_INSTANCES"; echo "cpu=$CPU"; echo "mem=$MEMORY"; echo "conc=$CONCURRENCY"
+          } >> "$GITHUB_OUTPUT"
+      - name: Đăng nhập Google (WIF)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ steps.cfg.outputs.wif_provider }}
+          service_account: ${{ steps.cfg.outputs.wif_sa }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Image (build ở dev, test/main dùng lại)
+        env:
+          IMG: ${{ steps.cfg.outputs.image }}
+        run: |
+          gcloud auth configure-docker "${{ steps.cfg.outputs.registry }}" --quiet
+          if docker manifest inspect "$IMG" >/dev/null 2>&1; then
+            echo "✔ đã có $IMG"
+          elif [ "$GITHUB_REF_NAME" = dev ]; then
+            docker build -t "$IMG" . && docker push "$IMG"
+          else
+            echo "::error::Không có image $IMG – phải build ở dev trước"; exit 1
+          fi
+      - name: Deploy Cloud Run
+        id: run
+        run: |
+          gcloud run deploy "${{ steps.cfg.outputs.svc }}" --quiet \
+            --project "${{ steps.cfg.outputs.project }}" --region "${{ steps.cfg.outputs.region }}" \
+            --image "${{ steps.cfg.outputs.image }}" --service-account "${{ steps.cfg.outputs.sa }}" \
+            --env-vars-file .deploy/env.yaml --port 8080 --allow-unauthenticated \
+            --min-instances "${{ steps.cfg.outputs.min }}" --max-instances "${{ steps.cfg.outputs.max }}" \
+            --cpu "${{ steps.cfg.outputs.cpu }}" --memory "${{ steps.cfg.outputs.mem }}" \
+            --concurrency "${{ steps.cfg.outputs.conc }}" \
+            --labels "app=integrate,stage=${{ steps.cfg.outputs.mode }},tree=${{ steps.cfg.outputs.tree }}"
+          url=$(gcloud run services describe "${{ steps.cfg.outputs.svc }}" --project "${{ steps.cfg.outputs.project }}" \
+            --region "${{ steps.cfg.outputs.region }}" --format 'value(status.url)')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### integrate → ${{ steps.cfg.outputs.svc }}: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke /healthz + /healthz/mongo
+        run: BASE_URL="${{ steps.run.outputs.url }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
+      - name: Smoke domain (production)
+        if: github.ref_name == 'main'
+        continue-on-error: true   # domain mapping / chứng chỉ có thể chưa sẵn sàng
+        run: BASE_URL="https://${{ steps.cfg.outputs.domain }}" EXPECT_COMMIT="${GITHUB_SHA::7}" deno run --allow-net --allow-env scripts/smoke.ts
+      - name: Dọn cấu hình đã giải mã
+        if: always()
+        run: bash scripts/1config.sh clean
