@@ -1,0 +1,71 @@
+import type { Collection, Db, Document } from "mongodb";
+import { type Coll, type Doc, DuplicateKeyError, type Filter, type Store } from "./store.ts";
+
+const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
+
+class MongoColl implements Coll {
+  constructor(private c: Collection<Document>) {}
+  findOne(filter: Filter) {
+    return this.c.findOne(filter) as Promise<Doc | null>;
+  }
+  find(filter: Filter, opts: { limit?: number; sort?: Record<string, 1 | -1> } = {}) {
+    let cur = this.c.find(filter);
+    if (opts.sort) cur = cur.sort(opts.sort);
+    if (opts.limit) cur = cur.limit(opts.limit);
+    return cur.toArray() as Promise<Doc[]>;
+  }
+  async insertOne(doc: Doc) {
+    try {
+      await this.c.insertOne(doc);
+    } catch (e) {
+      if (isDup(e)) throw new DuplicateKeyError();
+      throw e;
+    }
+  }
+  async insertMany(docs: Doc[]) {
+    if (!docs.length) return 0;
+    try {
+      return (await this.c.insertMany(docs, { ordered: false })).insertedCount;
+    } catch (e) {
+      // MongoBulkWriteError: bỏ qua trùng _id (job/migrate chạy lại), lỗi khác thì ném
+      const err = e as {
+        code?: number;
+        writeErrors?: { code: number }[];
+        result?: { insertedCount: number };
+      };
+      const errs = err.writeErrors ?? [];
+      if (errs.length && errs.every((w) => w.code === 11000)) return err.result?.insertedCount ?? 0;
+      throw e;
+    }
+  }
+  async replaceOne(filter: Filter, doc: Doc) {
+    const { _id: _ignored, ...rest } = doc;
+    return (await this.c.replaceOne(filter, rest)).matchedCount > 0;
+  }
+  count(filter: Filter = {}) {
+    return this.c.countDocuments(filter);
+  }
+}
+
+export class MongoStore implements Store {
+  private indexed = new Set<string>();
+  constructor(private db: Db) {}
+  coll(name: string): Coll {
+    return new MongoColl(this.db.collection(name));
+  }
+  async listCollections() {
+    return (await this.db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name).sort();
+  }
+  async ensureConfigIndexes(name: string) {
+    if (this.indexed.has(name)) return;
+    const c = this.db.collection(name);
+    await c.createIndex({ "_m.kind": 1, "_m.key": 1 }, { unique: true, name: "kind_key" });
+    // §10.1: trong một tổng đài email là duy nhất với user chưa archive
+    await c.createIndex({ "_m.kind": 1, "v1.email": 1 }, {
+      unique: true,
+      name: "user_email_active",
+      partialFilterExpression: { "_m.kind": "user", "_m.isArchived": false },
+    });
+    this.indexed.add(name);
+  }
+}

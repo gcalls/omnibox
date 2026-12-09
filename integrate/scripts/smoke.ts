@@ -31,6 +31,18 @@ await noAuth.body?.cancel();
 if (noAuth.status !== 401) throw new Error(`/health/mongo không auth phải 401, nhận ${noAuth.status}`);
 console.log("✔ /health/mongo không auth → 401");
 
+// đường xác thực (không cần Firebase): tổng đài lạ → 404, apiKey sai → 401
+if (!skipMongo) {
+  const o = await fetch(base + "/auth/__smoke__/options");
+  await o.body?.cancel();
+  if (o.status !== 404) throw new Error(`/auth/:tenant/options tổng đài lạ phải 404, nhận ${o.status}`);
+  console.log("✔ /auth/:tenant/options tổng đài lạ → 404");
+  const a = await fetch(base + "/smoke/u/badkey/mongodb/ping");
+  await a.body?.cancel();
+  if (a.status !== 401) throw new Error(`route adapter apiKey sai phải 401, nhận ${a.status}`);
+  console.log("✔ route adapter apiKey sai → 401");
+}
+
 if (!skipMongo) {
   const m = await poll(
     "/health/mongo",
