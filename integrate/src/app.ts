@@ -17,6 +17,7 @@ import {
 import { authRoutes } from "./auth.ts";
 import { adapterRoutes, maskPath } from "./router.ts";
 import { flushTenant } from "./jobs/flush.ts";
+import "./functions/agent.ts";
 
 const started = new Date().toISOString();
 
@@ -107,7 +108,7 @@ export function createApp(cfg: Config, deps: Deps = realDeps(cfg)) {
     return c.json({ ok: true, result });
   });
 
-  app.route("/", adapterRoutes(cfg, deps.store));
+  app.route("/", adapterRoutes(cfg, deps.store, deps.projector));
 
   app.notFound((c) => c.json({ ok: false, error: "not found" }, 404));
   return app;

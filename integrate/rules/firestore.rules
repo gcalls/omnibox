@@ -20,16 +20,17 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------- omnibox (integrate.gcalls.co)
-    // Tên collection: <idTenant>_<loại>; claim (do POST /auth/session gắn): tenants: { "<idTenant>": "<idUser>" }.
+    // Tên collection: <idTenant>_<loại>; idTenant giữ giá trị cũ (có thể chứa "_" "@") → tách theo HẬU TỐ cuối.
+    // Claim (do POST /auth/session gắn): tenants: { "<idTenant>": "<idUser>" }.
     // Doc cấu hình chỉ Admin SDK (integrate) ghi; client chỉ ghi trạng thái, giao dịch và cờ inbox của chính mình.
-    function tenantOf(coll) { return coll.split('_')[0]; }
-    function kindOf(coll) { return coll.split('_')[1]; }
+    function tenantOf(coll) { return coll.replace('_(config|secrets|inbox|calls|agentLogs)$', ''); }
+    function kindOf(coll) { return coll.split('_')[coll.split('_').size() - 1]; }
     function me(t) {
       return request.auth != null && request.auth.token.tenants is map && t in request.auth.token.tenants
         ? request.auth.token.tenants[t] : null;
     }
     function isOmnibox(coll) {
-      return coll.matches('^[A-Za-z0-9][A-Za-z0-9.-]*_(config|secrets|inbox|calls|agentLogs)$');
+      return coll.matches('^[A-Za-z0-9@_-]{1,64}_(config|secrets|inbox|calls|agentLogs)$');
     }
 
     match /global_config/{id} {

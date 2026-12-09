@@ -12,6 +12,7 @@ import { type Envelope, getConfig, type WriteCtx } from "./db/envelope.ts";
 import { safeEqual } from "./crypto.ts";
 import { TtlCache } from "./cache.ts";
 import type { Config } from "./config.ts";
+import type { Projector } from "./firebase.ts";
 
 export interface FnCtx {
   store: Store;
@@ -20,6 +21,7 @@ export interface FnCtx {
   user: Envelope;
   params: Record<string, unknown>;
   write: WriteCtx;
+  projector: () => Projector;
 }
 
 export interface FnDef {
@@ -50,7 +52,7 @@ export function invalidateAuthCache(tenant: string) {
   userCache.invalidate(`${tenant}:`);
 }
 
-export function adapterRoutes(cfg: Config, store: () => Store) {
+export function adapterRoutes(cfg: Config, store: () => Store, projector: () => Projector) {
   const r = new Hono();
 
   const handle = async (c: Context) => {
@@ -86,6 +88,7 @@ export function adapterRoutes(cfg: Config, store: () => Store) {
         tenant: idTenant,
         user,
         params,
+        projector,
         write: {
           env: cfg.mode,
           commit: cfg.commit,
