@@ -1,0 +1,6 @@
+1config/
+1config.tar.gpg
+.env
+*.md
+scripts/
+src/*_test.ts

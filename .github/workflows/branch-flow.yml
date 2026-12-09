@@ -1,5 +1,5 @@
 # =====================================================================================
-#  Luồng nhánh: dev ──PR──► test ──PR──► main. Không commit trực tiếp vào test / main.
+#  Luồng nhánh: dev-* ──PR──► dev ──PR──► test ──PR──► main. Không commit trực tiếp vào test / main.
 #    - PR vào test chỉ được mở từ dev; PR vào main chỉ được mở từ test.
 #    - PR dev → test: mỗi nền tảng / SDK có thay đổi phải có bản build thành công trên dev khớp mã nguồn
 #      (shell-mobile/scripts/ci-find-build.sh, sdk/scripts/ci-find-build.sh, f-callbox/scripts/ci-find-build.sh,
@@ -13,7 +13,7 @@ name: branch-flow
 
 on:
   pull_request:
-    branches: [test, main]
+    branches: [dev, test, main]
     types: [opened, reopened, synchronize, edited]
 
 permissions:
@@ -25,14 +25,15 @@ jobs:
     name: Nhánh nguồn hợp lệ
     runs-on: ubuntu-latest
     steps:
-      - name: test ← dev, main ← test
+      - name: dev ← dev-*, test ← dev, main ← test
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
-          case "$BASE" in test) want=dev ;; main) want=test ;; *) exit 0 ;; esac
-          if [ "$HEAD" != "$want" ] || [ "$SAME_REPO" != true ]; then
+          case "$BASE" in dev) want='dev-*' ;; test) want=dev ;; main) want=test ;; *) exit 0 ;; esac
+          # shellcheck disable=SC2053
+          if [[ "$HEAD" != $want ]] || [ "$SAME_REPO" != true ]; then
             echo "::error::Nhánh $BASE chỉ nhận PR từ $want (PR này từ $HEAD)"; exit 1
           fi
           echo "✔ $HEAD → $BASE"
@@ -105,3 +106,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash b-omnibox/scripts/ci-find-run.sh dev "Build + smoke (local)"
+      - name: integrate thay đổi so với test
+        id: integrate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet "$BASE" "$HEAD" -- integrate; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: integrate (integrate.gcalls.co – Cloud Run)
+        if: steps.integrate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash integrate/scripts/ci-find-run.sh dev "Build + deploy dev (integrate-dev)"
