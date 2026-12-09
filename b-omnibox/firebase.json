@@ -1,9 +1,0 @@
-{
-  "apphosting": [
-    {
-      "backendId": "b-omnibox",
-      "rootDir": "/",
-      "ignore": ["node_modules", "**/node_modules", ".git", "1config", "1config.tar.gpg", "firebase-debug.log", "mongo-schema.md"]
-    }
-  ]
-}
