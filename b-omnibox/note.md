@@ -288,7 +288,7 @@ MONGO_SRV="$NEW" node scripts/mongo-schema.js > mongo-schema-atlas.md
 - [x] Bổ sung collection thiếu, xoá `customer-service` + `access-service.flowid` khỏi Atlas (2026-12-09, §9)
 - [ ] Refactor dữ liệu cho integrate.gcalls.co theo kế hoạch §10 (thay `access.request(...)` bằng adapter `mongodb`)
 - [ ] call.gcalls.co đọc/ghi Firestore + RTDB trực tiếp, integrate chỉ xác thực lần đầu + admin + job đợt (§12)
-- [ ] Firebase Auth (Identity Platform) OIDC với Keycloak nhiều realm (§12.4)
+- [ ] Đăng nhập plug-and-play (§12.4): email link trước; Keycloak OIDC từng realm bật sau qua `v1.auth.oidc` (Identity Platform)
 - [ ] 3 câu hỏi để lại (§13)
 - [ ] Integrator `GCALLS` cho dữ liệu hoạt động (loại 1)
 - [ ] Đồng bộ dữ liệu phát sinh sau mốc backup (2026-12-08 12:45 UTC) trước khi b-omnibox chuyển hẳn sang Atlas
@@ -388,8 +388,9 @@ Dữ liệu tái sử dụng giữa các tổng đài (template) nằm ở `glob
 | `user` | `access-service.user` | idUser | email, realm… Một email **được** dùng ở nhiều tổng đài (idUser và tổng đài khác nhau); **trong một tổng đài email là duy nhất** với user chưa archive (dữ liệu cũ: 98 email trùng trong cùng tổng đài, đều do user `deleted` → chuyển thành `isArchived: true`; index unique một phần `(_m.kind, v1.email)` với `_m.isArchived: false`) |
 | `agent`, `role`, `team` | `user-service.{agent_,role_,team_}<cc>` | `_id` cũ | |
 | `integrator` | `third-party-service.integrator`, `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt`, `user-service.sipAccount_<cc>` | xem §10.1a | bí mật trong `v1.fields` mã hoá |
-| `clickToCall`, `button`, `key` | `third-party-service.clickToCall`, `access-service.{button,key}` | `_id` cũ | |
-| `apiEndpoint` | `access-service.endpoint` (12 doc, **không có idTenant**) | `_id` cũ | chép bộ mặc định vào từng tổng đài (26 × 12) → giới hạn tốc độ riêng từng tổng đài; bỏ nếu không mở API công khai |
+| `clickToCall`, `button` | `third-party-service.clickToCall`, `access-service.button` | `_id` cũ | |
+| `key` | `access-service.key` (22 doc, 10 tổng đài: `domain` = idTenant) | `_id` cũ | API key m-api của một user (`idUser`, `email`, `role` – cả 22 đều `role 2`); 9 key của user đã `deleted` → `isArchived` |
+| `apiEndpoint` | `access-service.endpoint` (12 doc, **không có idTenant**) | tên thao tác (`readManyContacts`, …) | xem ghi chú `apiEndpoint` bên dưới |
 | `txCollection` | mới | tên collection giao dịch | mục lục collection giao dịch của tổng đài: `from`, `to`, `count`, `bytes`, `sealed` |
 | `migration` | mới | `<nguồn>@<thời điểm>` | nhật ký chuyển dữ liệu / nâng phiên bản schema của tổng đài (số đọc/ghi/bỏ qua, checksum, commit) |
 
@@ -401,9 +402,18 @@ document `txCollection` cho biết khoảng thời gian của từng collection 
 - Xoá một tổng đài = drop `<idTenant>_*`. Không còn dữ liệu của tổng đài nằm ở collection dùng chung.
 - Giới hạn Atlas M0: **500 collection cho cả cluster** – 26 tổng đài × (1 cấu hình + ≥ 1 giao dịch) + 1 ≈ 53; quá giới hạn
   phải nâng M10. Phân quyền Atlas là theo database: chỉ integrate truy cập `omnibox`.
-- **Đăng nhập không cần bảng tra chung:** realm Keycloak (trong token OIDC) → idTenant: integrate dựng bảng
-  `realm → idTenant` từ `kind: callcenter` của các `<idTenant>_config` lúc khởi động (26 doc, cache RAM), hoặc mapper
-  Keycloak "hardcoded claim" đưa thẳng `idCallcenter` vào token; rồi tìm `kind: user` theo email trong `<idTenant>_config`.
+- **`apiEndpoint` – truy ngược (2026-12-10):** `access-service.endpoint` là ACL của API công khai m-api (`m-api-service/lib/validator.js`
+  `authorizeKey`), **không phải giới hạn tốc độ**: `whitelist` (`"*"` hoặc mảng email), `blacklist` (mảng email), `softLimit`
+  = role tối thiểu của key, `hardLimit` = mức sàn admin không được hạ `softLimit` xuống dưới. Cả 12 doc đều
+  `whitelist: "*"`, `blacklist: []`, `softLimit 2`, `hardLimit 1` → **không có user ID nào để truy ngược**; quyền đi theo
+  chủ key: `key.domain` → idTenant, `key.idUser` → user (22/22 khớp user, 20/22 khớp email trong đúng tổng đài).
+  Cách khai báo lại: chỉ chép 12 doc vào `<idTenant>_config` của **10 tổng đài có key**; ACL đổi từ email sang **idUser**
+  (`v1.allow: "*" | [idUser]`, `v1.deny: [idUser]`, `v1.minRole`, `v1.floorRole`) vì một email có thể ở nhiều tổng đài;
+  `v1.legacy` giữ `whitelist/blacklist/softLimit/hardLimit` gốc. Tổng đài tạo key đầu tiên → integrate chép bộ mặc định
+  (hằng số trong mã, upsert theo `(_m.kind, _m.key)` nên chạy lại không trùng). Không mở lại API công khai thì bỏ cả `key` lẫn `apiEndpoint`.
+- **Đăng nhập không cần bảng tra chung**, Keycloak tuỳ chọn (plug-and-play, §12.4): tổng đài lấy từ URL đăng nhập
+  (`?tenant=<tên>`), integrate tra `tên → idTenant` (và `issuer → idTenant` khi có OIDC) trên bảng dựng trong RAM từ
+  `kind: callcenter` của các `<idTenant>_config` lúc khởi động (26 doc); rồi tìm `kind: user` theo email trong `<idTenant>_config`.
 - **Không có khoá job** (`_distributed_job_leases` / `global_locks`): job đợt Firestore → Mongo viết idempotent (`_id` cố
   định = `callId`, id log), chạy trùng cũng không ghi trùng.
 - **Hoãn – hỏi lại người dùng khi làm tới tính năng ghi âm:** `record-service.domain`, `record-service.pbx`.
@@ -495,7 +505,7 @@ Mỗi collection cũ: (a) trình schema cũ → ánh xạ mới, danh sách func
 sang collection tiếp theo.
 
 **P0 – nền tảng** (`integrate/src`): `db/naming.ts`, `db/envelope.ts` (upsertByKey, archive, appendTx + tạo collection
-mới + `kind: txCollection`), `router.ts` (route, xác thực, CORS, che key), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
+mới + `kind: txCollection`), `router.ts` (route, xác thực, CORS, che key), `auth.ts` (`/auth/:tenant/options`, `/auth/session` – §12.4), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
 kết quả, `--dry-run`), test với Mongo giả.
 
 **P1 – user-service**
@@ -512,20 +522,23 @@ kết quả, `--dry-run`), test với Mongo giả.
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
-| `callcenter` (26) | tạo `<id>_config` + `kind: callcenter` (gồm `realm`) | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · dựng bảng `realm → idTenant` cho đăng nhập · bí mật mail mã hoá |
+| `callcenter` (26) | tạo `<id>_config` + `kind: callcenter`; `realm` cũ → `v1.auth.oidc` với `enabled: false` (§12.4) | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`), `tenantAuthSet` (admin bật/tắt Keycloak) | cache mạnh · bảng RAM `tên/issuer → idTenant` cho đăng nhập · bí mật mail mã hoá |
 | `user` (1 739) | config `user` (807 user `deleted` → `isArchived`) | `userGet`, `userFind` ↔ trường user trong `/session` | email unique trong tổng đài với user chưa archive (index unique một phần); một email được dùng ở nhiều tổng đài |
 | `confirm` (9) | giao dịch `confirm` | `confirmCreate` ↔ `POST /confirm` | ngắn hạn → `isArchived` sau khi dùng |
 | `reminder` (835) | giao dịch `reminder` | `reminderList`, `reminderCreate` | thuộc CRM – cần chốt có giữ ở omnibox không |
-| `key` (22) | config `key` (+ băm vào `kind: callcenter` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
+| `key` (22) | config `key` của 10 tổng đài (`domain` → idTenant; 9 key của user `deleted` → `isArchived`) (+ băm vào `kind: callcenter` nếu dùng làm apiKey) | `keyList` | bí mật → chỉ lưu băm · index `v1.idUser` |
 | `button` (14) | config `button` | `buttonGet` | báo `callButtonInfo` |
-| `endpoint` (12) | `kind: apiEndpoint` chép vào từng `<idTenant>_config` (dữ liệu cũ không có idTenant) | `apiEndpointList` | giới hạn tốc độ riêng từng tổng đài · bỏ nếu không mở API công khai |
+| `endpoint` (12) | `kind: apiEndpoint` chép vào `<idTenant>_config` của 10 tổng đài có `key`; ACL email → idUser (§10.1) | `apiEndpointList`, `apiEndpointAuthorize(idUser, op)` | cache · bỏ cùng `key` nếu không mở API công khai |
 
-**P3 – third-party-service**
+**P3 – third-party-service** – **hỏi người dùng từng bộ tích hợp** (từng template trong 38, từng integrator kiểu cũ, từng
+nhóm 74 endpoint không `idTemplate`): đưa vào `global_config` `kind: template` để dùng lại, hay viết `endpoints` thẳng
+trong `kind: integrator` của tổng đài (tuỳ biến riêng, vd. Salesforce). Trình kèm số tổng đài đang dùng và mức khác nhau
+giữa các bản endpoint; chưa có câu trả lời thì chưa chuyển bộ đó.
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
 | `integrator` (105) | config `integrator`: `templateName` (dùng lại template) và/hoặc `endpoints` viết thẳng (không dùng lại được, vd. Salesforce tuỳ biến) – §10.1a | `integratorList` ↔ `integrator` trong `/session` (bỏ `fields`, gom theo `host`/`templateName`), `integratorGet`, `integratorUpsert`, `integratorArchive` | `fields` chứa token → mã hoá · báo `integratorChanged/Deleted` + `epoch:meta` |
-| `template` (38) + `endpoint` (206) | `global_config` `kind: template`, key `name`; 132 endpoint có `idTemplate` gộp vào `v1.endpoints.<name>`; 74 endpoint kiểu cũ (không `idTemplate`) chốt cách chuyển khi làm P3 (§10.1a) | `templateGet` (theo tên, kèm endpoints), `endpointResolve` (integrator → template) ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique `name` · giữ transpose/untranspose `parameters` · archive template kéo theo integrator · gọi CRM ngoài không thuộc adapter `mongodb` |
+| `template` (38) + `endpoint` (206) | `global_config` `kind: template`, key `name`; 132 endpoint có `idTemplate` gộp vào `v1.endpoints.<name>`; 74 endpoint kiểu cũ (không `idTemplate`) hỏi người dùng từng nhóm khi làm P3 (§10.1a) | `templateGet` (theo tên, kèm endpoints), `endpointResolve` (integrator → template) ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique `name` · giữ transpose/untranspose `parameters` · archive template kéo theo integrator · gọi CRM ngoài không thuộc adapter `mongodb` |
 | `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt` (15) | config `integrator`, `templateName` = tên nhà cung cấp (§10.1a); tạo thêm `kind: template` tương ứng (dữ liệu cũ chưa có) | function chung của integrator ↔ `hubspot{portalId}`, `nhanh{storeId}`, `sapo{tenant}`, `fpt{brands}`, `vietguy`, … trong `/session` | bí mật → mã hoá trong `fields` |
 | `clickToCall` (2) | config `clickToCall` | `clickToCallGet` | báo `callButtonInfo` |
 
@@ -622,7 +635,7 @@ Redis và Mongo **không** mở cho trình duyệt (Redis không phân quyền t
 
 | Tương tác (mobile.gcalls.co cũ) | Sau refactor | Cloud Run |
 |---|---|---|
-| `/signin`, `/session` | Firebase Auth (OIDC Keycloak, §12.4) + 1 request integrate lần đầu; sau đó đọc doc Firestore | 1 lần/phiên |
+| `/signin`, `/session` | Firebase Auth (email link mặc định; Keycloak OIDC nếu tổng đài đã bật, §12.4) + 2 request integrate lần đầu (`options`, `session`); sau đó đọc doc Firestore | 1–2 lần/phiên |
 | `/agents/all` | Firestore `<t>_config/directory` (1 doc) + RTDB `omnibox/<t>/status` | 0 |
 | `PUT /agent/status`, socket trạng thái | RTDB `omnibox/<t>/status/<u>` (client ghi, `onDisconnect()` → offline) | 0 |
 | lịch sử trạng thái (`agentLogs`) | client ghi thêm `<t>_agentLogs/<auto>` → job đợt → Mongo | 1/đợt |
@@ -647,7 +660,7 @@ Quy ước tên theo §10.1 (`<t>` = idTenant, `<u>` = idUser).
 | `<t>_calls/<callId>`, `<t>_agentLogs/<auto>` | giao dịch chờ đẩy sang Mongo, TTL sau khi đẩy | client (Rules kiểm `tenant`, `idUser`, kiểu trường) |
 | RTDB `omnibox/<t>/status/<u>` | trạng thái online / Ready / Break / DND | chính user |
 
-Rules: tên collection phải bắt đầu bằng `request.auth.token.tenant + "_"`; doc cấu hình chỉ Admin SDK ghi; client chỉ ghi trạng thái,
+Rules: phần trước dấu `_` đầu tiên của tên collection phải nằm trong claim `request.auth.token.tenants` (§12.4), idUser lấy từ `tenants[<t>]`; doc cấu hình chỉ Admin SDK ghi; client chỉ ghi trạng thái,
 giao dịch và cờ inbox của chính mình. Chi phí: Firestore tính theo số document đọc/ghi (mỗi thay đổi = 1 lần đọc **cho mỗi
 listener**) → gộp cấu hình thành ít doc, bật cache offline; trạng thái online đặt ở RTDB (tính theo băng thông, có
 `onDisconnect`) thay vì Firestore.
@@ -661,21 +674,40 @@ listener**) → gộp cấu hình thành ít doc, bật cache offline; trạng t
   Route `/:idTenant/:idUser/:apiKey/:adapterName/:functionName` giữ cho admin, thay đổi hàng loạt và so I/O.
 - P5: `sessionCompose` → doc Firestore + Rules; các function đọc vẫn giữ để so I/O và cho admin.
 
-### 12.4 Firebase Auth dùng OIDC với Keycloak hiện tại
+### 12.4 Đăng nhập plug-and-play – Firebase Auth, Keycloak tuỳ chọn (chốt 2026-12-10)
 
-- Keycloak (auth.gcalls.co) chạy **nhiều realm**: m-mobile chọn realm theo `?tenant=` (rồi lưu vào session), không có thì
-  dùng `defaultRealm` (`m-mobile-service/app.js:32-40`, `keycloak-connect-multirealm`).
-- Firebase Auth cần **nâng cấp Identity Platform** để dùng provider OIDC. Mỗi realm một provider `oidc.<realm>` (issuer
-  `https://auth.gcalls.co/realms/<realm>`, hoặc `/auth/realms/<realm>` với Keycloak cũ), hoặc dùng multi-tenancy của
-  Identity Platform (1 tenant Identity Platform = 1 realm).
-- Client Keycloak: confidential, code flow, redirect URI `https://<firebase-project>.firebaseapp.com/__/auth/handler`
-  (hoặc domain auth tuỳ chỉnh); thêm mapper đưa `idCallcenter` / role vào ID token.
-- Xác định tổng đài: realm (issuer của token) → idTenant qua bảng dựng từ `kind: callcenter` (§10.1), hoặc mapper
-  "hardcoded claim" `idCallcenter` trong mỗi realm; user: email trong `<idTenant>_config` `kind: user`.
-- Custom claim `tenant`, `role`, `idUser` do integrate gắn ở lần xác thực đầu (Admin SDK `setCustomUserClaims`), client
-  làm mới ID token để Rules thấy claim.
-- Kiểm tra bảng giá Identity Platform cho OIDC (tính theo MAU, phần miễn phí cho OIDC/SAML rất nhỏ).
-- Keycloak vẫn phải chạy: cần xác định Keycloak đang ở máy chủ nào khi không dùng máy chủ gcallsce.
+Nguyên tắc: tổng đài **chưa cấu hình (hoặc cấu hình sai) Keycloak vẫn đăng nhập bình thường**. Bật, đổi realm hay nâng cấp
+Keycloak sau này chỉ là sửa `v1.auth` của `kind: callcenter` + khai báo provider trên Firebase, **không chuyển dữ liệu user**.
+
+- Cấu hình trong `<idTenant>_config` `kind: callcenter`:
+  ```json
+  "v1": { "auth": { "oidc": { "enabled": false, "providerId": "oidc.<realm>",
+                             "issuer": "https://auth.gcalls.co/realms/<realm>" } } }
+  ```
+  Thiếu `auth`/`oidc`, `enabled: false`, hay `providerId` chưa có trên Firebase → chỉ dùng phương thức mặc định.
+  Lúc chuyển dữ liệu: `realm` cũ (26/26 tổng đài có) điền sẵn vào `oidc` với `enabled: false`.
+- **Phương thức mặc định – Firebase email link** (không mật khẩu, không cần Identity Platform). Mật khẩu cũ nằm trong
+  Keycloak, không có trong Mongo nên không chuyển được; ai muốn có thể đặt mật khẩu Firebase sau lần đăng nhập đầu.
+- Luồng:
+  1. call.gcalls.co mở bằng `?tenant=<tên tổng đài>` (như m-mobile) hoặc tổng đài nhớ từ lần trước (localStorage).
+  2. `GET integrate /auth/<tenant>/options` (công khai, cache RAM + header cache) → `{ idTenant, methods, providerId? }`;
+     không trả thông tin user. integrate tra `tên → idTenant` trên bảng RAM (§10.1).
+  3. Luôn có "Gửi link đăng nhập qua email"; có `oidc` bật thì thêm nút Keycloak (`OAuthProvider(providerId)`).
+     Keycloak lỗi / không phản hồi → user vẫn dùng email link.
+  4. `POST integrate /auth/session` với Firebase ID token + idTenant: kiểm `email_verified`, tìm `kind: user` chưa archive
+     theo email trong `<idTenant>_config`; nếu đăng nhập bằng OIDC thì issuer phải khớp `v1.auth.oidc.issuer` của đúng
+     tổng đài đó (chặn dùng realm tổng đài A để vào tổng đài B). Gắn claim, ghi sẵn doc Firestore (§12.2), trả cấu hình lần đầu.
+- **Claim**: `tenants: { "<idTenant>": "<idUser>" }` – một email ở nhiều tổng đài thì nhiều mục (giới hạn claim 1000 byte,
+  đủ ~20 tổng đài); đổi tổng đài không phải đăng nhập lại. Rules lấy idTenant từ tên collection (§12.2).
+- **Một Firebase user cho mỗi email**: để mặc định "liên kết tài khoản cùng email"; email link và Keycloak của cùng một
+  email dùng chung uid (bắt `auth/account-exists-with-different-credential` → `linkWithCredential`). Vì thế dùng mỗi
+  realm một provider `oidc.<realm>`, **không** dùng multi-tenancy của Identity Platform (tách uid theo tenant).
+- **Bật Keycloak cho một tổng đài sau này**: (1) nâng Identity Platform (lần đầu; OIDC tính phí theo MAU – kiểm bảng giá),
+  (2) tạo provider `oidc.<realm>` + client Keycloak (confidential, code flow, redirect
+  `https://<firebase-project>.firebaseapp.com/__/auth/handler`, mapper `email`, `email_verified`),
+  (3) `tenantAuthSet` đặt `enabled: true`. Tắt / đổi realm: làm ngược lại, user không đổi.
+- **Giai đoạn đầu (P0–P5) chỉ dùng email link**: chưa cần Identity Platform, chưa cần biết Keycloak chạy ở máy chủ nào
+  khi không dùng máy chủ gcallsce. Cần: thêm `call.gcalls.co` vào Authorized domains, cấu hình mẫu email gửi link.
 
 ---
 
