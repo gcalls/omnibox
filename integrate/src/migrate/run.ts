@@ -24,6 +24,8 @@ export interface Mapper {
   /** danh sách collection nguồn trong DB cũ (có thể nhiều collection theo tổng đài) */
   collections(legacy: Store): Promise<string[]>;
   map(doc: Doc, collection: string): Promise<Mapped[]> | Mapped[];
+  /** kiểm tra chéo khi --dry-run (vd. khớp với DB cũ khác); `db(name)` mở database cũ bất kỳ */
+  verify?(db: (name: string) => Store): Promise<Record<string, unknown>>;
 }
 
 export interface MigrateStats {
@@ -36,6 +38,8 @@ export interface MigrateStats {
   txInserted: number;
   checksum: string;
   byTenant: Record<string, number>;
+  archived: number;
+  verify?: Record<string, unknown>;
 }
 
 async function sha256(s: string): Promise<string> {
@@ -48,7 +52,12 @@ export async function runMigration(
   target: Store,
   mapper: Mapper,
   ctx: WriteCtx,
-  opts: { dryRun: boolean; tenant?: string; limits: { maxDocs: number; maxBytes: number } },
+  opts: {
+    dryRun: boolean;
+    tenant?: string;
+    limits: { maxDocs: number; maxBytes: number };
+    db?: (name: string) => Store;
+  },
 ): Promise<MigrateStats> {
   const st: MigrateStats = {
     source: mapper.source,
@@ -60,6 +69,7 @@ export async function runMigration(
     txInserted: 0,
     checksum: "",
     byTenant: {},
+    archived: 0,
   };
   const mappedAll: Mapped[] = [];
   for (const coll of await mapper.collections(legacy)) {
@@ -73,8 +83,14 @@ export async function runMigration(
   // checksum ổn định: sắp theo (tenant, kind, _id) rồi băm – so được giữa các lần chạy
   mappedAll.sort((a, b) => `${a.tenant}|${a.kind}|${a._id}`.localeCompare(`${b.tenant}|${b.kind}|${b._id}`));
   st.checksum = await sha256(JSON.stringify(mappedAll));
-  for (const m of mappedAll) st.byTenant[m.tenant] = (st.byTenant[m.tenant] ?? 0) + 1;
-  if (opts.dryRun) return st;
+  for (const m of mappedAll) {
+    st.byTenant[m.tenant] = (st.byTenant[m.tenant] ?? 0) + 1;
+    if (m.type === "config" && m.archived) st.archived++;
+  }
+  if (opts.dryRun) {
+    if (mapper.verify && opts.db) st.verify = await mapper.verify(opts.db);
+    return st;
+  }
 
   const tx = new Map<
     string,

@@ -1,0 +1,105 @@
+import { deepStrictEqual as eq, strictEqual as is } from "node:assert";
+import { MemoryStore } from "../db/store.ts";
+import { runMigration } from "../migrate/run.ts";
+import { mappers } from "../migrate/run.ts";
+import "../migrate/mappers.ts";
+import type { WriteCtx } from "../db/envelope.ts";
+import { createApp } from "../app.ts";
+import { loadConfig } from "../config.ts";
+import { upsertByKey } from "../db/envelope.ts";
+import { MemoryProjector, MemoryTxSource } from "../firebase.ts";
+
+const ctx: WriteCtx = {
+  env: "test",
+  commit: "abc",
+  by: "system",
+  api: "migration",
+  origin: "migration",
+  historyMax: 50,
+};
+const limits = { maxDocs: 1000, maxBytes: 1e9 };
+
+Deno.test("mapper agent_: tenant có _ và @, deleted → archive, verify với access-service.user", async () => {
+  const userSvc = new MemoryStore(), accessSvc = new MemoryStore(), target = new MemoryStore();
+  await userSvc.coll("agent_t0_tzZm7F").insertMany([
+    {
+      _id: "u1",
+      _v: "1.0",
+      role: "r1",
+      idSip: "s1",
+      idTeam: "tm",
+      deleted: false,
+      accessPermission: ["extension"],
+    },
+    { _id: "u2", _v: "1.0", role: "r1", idSip: null, deleted: true, accessPermission: [] },
+  ]);
+  await userSvc.coll("agent_r1Tlh85p@").insertOne({
+    _id: "u3",
+    role: "r2",
+    deleted: false,
+    accessPermission: [],
+  });
+  await accessSvc.coll("user").insertMany([{ _id: "u1", idCallcenter: "t0_tzZm7F" }, {
+    _id: "u3",
+    idCallcenter: "other",
+  }]);
+  const m = mappers.get("user-service.agent_")!;
+  const db = (n: string) => (n === "user-service" ? userSvc : accessSvc);
+
+  const dry = await runMigration(userSvc, target, m, ctx, { dryRun: true, limits, db });
+  eq(dry.byTenant, { "t0_tzZm7F": 2, "r1Tlh85p@": 1 });
+  is(dry.archived, 1);
+  eq(dry.verify, { agentIdMatchesUser: 1, agentWithoutUser: 1, userInOtherTenant: 1 });
+
+  const r = await runMigration(userSvc, target, m, ctx, { dryRun: false, limits, db });
+  is(r.create, 3);
+  const a = (await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u1" }))!;
+  is(a._id, "u1");
+  is(a._m.tenant, "t0_tzZm7F");
+  is(a.v1.idSip, "s1");
+  is(a.v1.deleted, undefined);
+  eq(a.v1.legacy, { db: "user-service", collection: "agent_t0_tzZm7F", _id: "u1" });
+  is((await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u2" }))!._m.isArchived, true);
+  is((await runMigration(userSvc, target, m, ctx, { dryRun: false, limits, db })).noop, 3);
+});
+
+Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi bản chiếu", async () => {
+  const store = new MemoryStore(), proj = new MemoryProjector();
+  const t = "t0_tzZm7F";
+  await upsertByKey(store, ctx, `${t}_config`, t, "callcenter", t, { apikey: "K" });
+  await upsertByKey(store, ctx, `${t}_config`, t, "user", "u1", { email: "a@x.vn" });
+  await upsertByKey(store, ctx, `${t}_config`, t, "agent", "u1", {
+    role: "r1",
+    idTeam: "tm",
+    notes: "n",
+    legacy: {},
+  }, { _id: "u1" });
+  await upsertByKey(store, ctx, `${t}_config`, t, "agent", "u2", { role: "r1" }, {
+    _id: "u2",
+    archived: true,
+  });
+  const app = createApp(loadConfig(() => undefined), {
+    mongoHealth: () => Promise.resolve({ ok: true, ms: 0 }),
+    store: () => store,
+    auth: () => ({
+      verifyIdToken: () => Promise.reject(),
+      getClaims: () => Promise.resolve({}),
+      setClaims: () => Promise.resolve(),
+    }),
+    projector: () => proj,
+    txSource: () => new MemoryTxSource(),
+  });
+  const base = `/${encodeURIComponent(t)}/u1/K/mongodb`;
+  const list = await (await app.request(`${base}/agentList`)).json();
+  eq(list.result, [{ _id: "u1", role: "r1", idTeam: "tm", notes: "n", deleted: false }]);
+  is((await (await app.request(`${base}/agentList?includeArchived=true`)).json()).result.length, 2);
+  is((await (await app.request(`${base}/agentList?idTeam=x`)).json()).result.length, 0);
+  eq((await (await app.request(`${base}/agentGet?idAgent=u2`)).json()).result.deleted, true);
+  is((await app.request(`${base}/agentGet?idAgent=nope`)).status, 500);
+  eq((await (await app.request(`${base}/directoryRebuild`, { method: "POST" })).json()).result, {
+    agents: 1,
+  });
+  eq((proj.docs.get(`${t}_config/directory`) as { agents: unknown[] }).agents, [
+    { idAgent: "u1", role: "r1", idTeam: "tm", idSip: null, isLeader: false },
+  ]);
+});

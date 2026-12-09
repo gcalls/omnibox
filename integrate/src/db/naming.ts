@@ -8,8 +8,13 @@ export const GLOBAL = "global";
 export const EPOCH_MS = Date.UTC(2026, 0, 1);
 export const PRE_EPOCH = "000000000";
 
-/** idTenant: chữ, số, dấu chấm, gạch ngang; KHÔNG có "_" (Rules tách tenant theo "_" đầu tiên) */
-const TENANT_RE = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/;
+/**
+ * idTenant giữ NGUYÊN giá trị cũ (idCallcenter, vd. "t0_tzZm7F", "r1Tlh85p@") – chốt 2026-12-10, cách A:
+ * chữ, số, "@", "_", "-" (không có "." vì RTDB cấm "." trong key). Tách tenant khỏi tên collection theo HẬU TỐ cuối
+ * (config | 9 chữ số | secrets | inbox | calls | agentLogs) – không theo "_" đầu tiên.
+ */
+const TENANT_RE = /^[A-Za-z0-9@_-]{1,64}$/;
+export const SUFFIX_RE = /_(config|\d{9}|secrets|inbox|calls|agentLogs)$/;
 
 export function assertTenant(t: string): string {
   if (!TENANT_RE.test(t)) throw new Error(`idTenant không hợp lệ: ${t}`);
@@ -29,10 +34,9 @@ export function timeNumber(ms: number): string {
 export const txColl = (t: string, tn: string) => `${assertTenant(t)}_${tn}`;
 
 export function parseColl(name: string): { tenant: string; suffix: string } | null {
-  const i = name.indexOf("_");
-  if (i <= 0) return null;
-  const tenant = name.slice(0, i), suffix = name.slice(i + 1);
+  const m = name.match(SUFFIX_RE);
+  if (!m) return null;
+  const tenant = name.slice(0, name.length - m[0].length);
   if (!TENANT_RE.test(tenant)) return null;
-  if (suffix !== "config" && !/^\d{9}$/.test(suffix)) return null;
-  return { tenant, suffix };
+  return { tenant, suffix: m[1] };
 }

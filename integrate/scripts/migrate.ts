@@ -54,6 +54,7 @@ try {
       dryRun: !!args["dry-run"],
       tenant: args.tenant,
       limits: { maxDocs: cfg.txMaxDocs, maxBytes: cfg.txMaxBytes },
+      db: (name) => new MongoStore(client.db(name)),
     },
   );
   console.log(JSON.stringify({ dryRun: args["dry-run"], ...stats }, null, 2));
