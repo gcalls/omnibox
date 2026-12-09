@@ -371,44 +371,56 @@ Firestore/RTDB, integrate chỉ xác thực lần đầu, admin, thay đổi hà
 
 **Đã chốt 2026-12-09:** mọi collection mới nằm trong **một database duy nhất `omnibox`** (không chia database theo tổng
 đài). idTenant nằm ở **tên collection** (tiền tố `<idTenant>_`) **và** trong **trường** `_m.tenant` của mọi document.
-Dữ liệu dùng chung giữa các tổng đài nằm ở collection tiền tố `global_`, `_m.tenant = "*"`.
+Dữ liệu dùng chung giữa các tổng đài nằm ở **một** collection `global_config` (idTenant = `global`).
 
-**Mongo Atlas – database `omnibox`**
+**Mongo Atlas – database `omnibox`: chỉ 2 kiểu collection theo tổng đài + 1 collection dùng chung**
 
 | Loại collection | Tên | Nội dung |
 |---|---|---|
 | giao dịch (theo tổng đài, nhiều collection) | `<idTenant>_<timeNumber>` | dữ liệu lịch sử, chỉ ghi thêm (`agentLog`, `call`, `confirm`, `reminder`); tối ưu tìm kiếm/thống kê theo thời gian |
-| cấu hình (theo tổng đài, duy nhất) | `<idTenant>_config` | mọi thực thể cấu hình của tổng đài, phân biệt bằng `_m.kind`: `callcenter`, `user`, `agent`, `role`, `team`, `sipAccount`, `integrator`, `provider`, `clickToCall`, `button`, `key` – ít đổi, **cache** |
-| dùng chung | `global_tenants` | idTenant → tên tổng đài, sipDomain, apiKey (băm), trạng thái |
-| | `global_directory` | email/username → idTenant, idUser (cần khi đăng nhập, lúc chưa biết tổng đài) |
-| | `global_templates`, `global_endpoints` | mẫu tích hợp + API của mẫu (third-party-service) |
-| | `global_apiEndpoints` | giới hạn tốc độ API (access-service.endpoint) |
-| | `global_domains`, `global_pbxs` | danh mục hạ tầng ghi âm (record-service) |
-| | `global_catalog` | danh sách collection giao dịch: tổng đài, khoảng thời gian, số document, MB, đã đóng |
-| | `global_locks`, `global_migrations` | khoá job, lịch sử chuyển dữ liệu |
+| cấu hình (theo tổng đài, duy nhất) | `<idTenant>_config` | mọi thực thể cấu hình của tổng đài, phân biệt bằng `_m.kind`: `callcenter`, `user`, `agent`, `role`, `team`, `integrator`, `clickToCall`, `button`, `key` – ít đổi, **cache** |
+| dùng chung (duy nhất) | `global_config` = `<idTenant>_config` với idTenant = `global` | phân biệt bằng `_m.kind` + `_m.tenant` (tổng đài sở hữu, hoặc `*`), xem bảng dưới |
+
+| `_m.kind` trong `global_config` | `_m.key` | `_m.tenant` | Nội dung |
+|---|---|---|---|
+| `tenant` | idTenant | idTenant | sổ đăng ký tổng đài: tên, domain SIP, realm Keycloak, trạng thái, apiKey (băm) – tra ngược khi chưa biết tổng đài (đăng nhập OIDC, webhook, kiểm tra apiKey) |
+| `login` | `<realm>:<email/username>` | idTenant | đăng nhập → idTenant, idUser (một email có thể thuộc nhiều tổng đài → unique theo `realm:login`) |
+| `template` | `name` | `*` | mẫu tích hợp (third-party-service.template) **kèm các API của mẫu** trong `v1.endpoints.<name>` (third-party-service.endpoint – gộp vào, không còn collection riêng); gồm cả mẫu SIP và SMS (§10.1a) |
+| `apiEndpoint` | `_id` cũ | `*` | giới hạn tốc độ API công khai (access-service.endpoint, 12 doc) – tạm giữ, bỏ nếu không mở API công khai |
+| `txCollection` | tên collection giao dịch | idTenant | mục lục collection giao dịch: `from`, `to`, `count`, `bytes`, `sealed` |
+| `migration` | `<nguồn>@<thời điểm>` | `*` | nhật ký chuyển dữ liệu / nâng phiên bản schema (số đọc/ghi/bỏ qua, checksum, commit) |
 
 `timeNumber` = số giây kể từ mốc `2026-01-01 00:00:00`, 9 chữ số (đủ tới 2057): `02/01/2026 00:00:00` → `000086400`.
 Collection giao dịch mới được tạo khi collection đang ghi vượt ngưỡng (đề xuất 200 000 document hoặc 32 MB, cấu hình được);
-`global_catalog` cho biết khoảng thời gian của từng collection để chỉ mở đúng collection khi tìm/thống kê.
+document `txCollection` cho biết khoảng thời gian của từng collection để chỉ mở đúng collection khi tìm/thống kê.
 
-- Mọi index bắt đầu bằng `_m.tenant` (thừa trong collection theo tổng đài nhưng giữ thống nhất, gộp collection không phải
-  đổi index); collection `global_*` lọc theo `_m.tenant` khi dữ liệu có chủ.
-- Xoá một tổng đài = drop `<idTenant>_*` + archive document có `_m.tenant = idTenant` trong `global_*`.
-- Tên tổng đài chỉ nằm trong `global_tenants` (đổi tên không ảnh hưởng tên collection).
-- Giới hạn Atlas M0: **500 collection cho cả cluster** – 26 tổng đài × (1 cấu hình + ≥ 1 giao dịch) + ~10 `global_*`
-  ≈ 62; quá giới hạn phải nâng M10. Phân quyền Atlas là theo database: chỉ integrate truy cập `omnibox`.
+- Mọi index bắt đầu bằng `_m.tenant`, rồi `_m.kind`, `_m.key` (unique `(_m.kind, _m.key)` trong mỗi collection cấu hình).
+- Xoá một tổng đài = drop `<idTenant>_*` + archive document có `_m.tenant = idTenant` trong `global_config`.
+- Tên tổng đài chỉ nằm ở `kind: tenant` (đổi tên không ảnh hưởng tên collection).
+- Giới hạn Atlas M0: **500 collection cho cả cluster** – 26 tổng đài × (1 cấu hình + ≥ 1 giao dịch) + 1 ≈ 53; quá giới hạn
+  phải nâng M10. Phân quyền Atlas là theo database: chỉ integrate truy cập `omnibox`.
+- **Không có khoá job** (`_distributed_job_leases` / `global_locks`): job đợt Firestore → Mongo viết idempotent (`_id` cố
+  định = `callId`, id log), chạy trùng cũng không ghi trùng.
+- **Hoãn – hỏi lại người dùng khi làm tới tính năng ghi âm:** `record-service.domain`, `record-service.pbx` (không tạo
+  `global_domains`, `global_pbxs`).
+
+**10.1a – mọi kết nối bên ngoài khai báo theo bộ `integrator`**: SIP account **không** là thực thể riêng; như SMS
+(vietguy, fpt, nexmo, …) và CRM (HubSpot, Nhanh, Sapo, Mio, …), mỗi loại là một `kind: template` trong `global_config`
+(`template: sip`, `vietguy`, `hubspot`, …) và mỗi cấu hình cụ thể là một `kind: integrator` trong `<idTenant>_config`
+(`v1.templateName`, `v1.fields` – bí mật mã hoá). SIP: mỗi tài khoản 1 integrator `templateName: sip`, key
+`sip:<extension>@<domain>`, gán cho agent qua `agent.idSip`. Khớp với cách f-callbox đọc `gUserData.integrator[...]`.
 
 **Firestore – database có tên `omnibox`** (client: `getFirestore(app, "omnibox")`), cùng quy ước tên collection:
 
 | Collection / doc | Nội dung |
 |---|---|
-| `<idTenant>_config/tenant` | cấu hình tổng đài gộp 1 doc (callcenter, integrator bỏ `fields`, provider bỏ secret, template/endpoint cần dùng) |
+| `<idTenant>_config/tenant` | cấu hình tổng đài gộp 1 doc (callcenter, integrator gồm SIP/SMS/CRM bỏ `fields`, template/endpoint cần dùng) |
 | `<idTenant>_config/directory` | danh sách agent/role/team gộp 1 doc |
 | `<idTenant>_config/user_<idUser>` | hồ sơ, role, quyền của user |
 | `<idTenant>_secrets/<idUser>` | SIP (cả mật khẩu), credential tích hợp được giao cho client – chỉ chính user đọc |
 | `<idTenant>_inbox/<eventId>` | sự kiện riêng (trường `user`), TTL |
 | `<idTenant>_calls/<callId>`, `<idTenant>_agentLogs/<auto>` | giao dịch chờ job đợt đẩy sang Mongo, TTL sau khi đẩy |
-| `global_*` | (nếu cần) dữ liệu dùng chung chỉ đọc |
+| `global_config/<kind>_<key>` | dữ liệu dùng chung (vd. `template`) – user đã đăng nhập chỉ đọc |
 
 Mọi doc có `_m.tenant`. Rules: `match /{coll}/{id}` với `coll == request.auth.token.tenant + "_config"` (… `_inbox`,
 `_calls`, …) – không cần chia database. **RTDB** (một instance): `omnibox/<idTenant>/status/<idUser>`.
@@ -424,7 +436,7 @@ kênh hệ thống `omnibox:sys:<topic>`.
 {
   "_id": "…",                                // giữ _id cũ khi chuyển dữ liệu
   "_m": {                                    // Phần 1 – meta chung, mọi DB/collection
-    "kind": "sipAccount", "tenant": "<idTenant>|*", "key": "<khoá tự nhiên, unique theo kind>",
+    "kind": "integrator", "tenant": "<idTenant>|*", "key": "<khoá tự nhiên, unique theo kind>",
     "env": "dev|test|production",            // môi trường tạo/dùng document
     "origin": { "by": "migration|api|job|seed", "service": "integrate", "commit": "<sha>" },
     "isArchived": false,                     // thay xoá cứng; mặc định lọc bỏ khi phân trang
@@ -432,6 +444,7 @@ kênh hệ thống `omnibox:sys:<topic>`.
   },
   "v1": {                                    // Phần 2 – dữ liệu theo phiên bản (2–3 phiên bản cùng lúc theo API)
     "legacy": { "db": "user-service", "collection": "sipAccount_<idTenant>", "_id": "…" },
+    "templateName": "sip",                 // SIP khai báo theo bộ integrator (§10.1a)
     "…": "trường cũ giữ nguyên tên/kiểu → trả đúng I/O cũ"
   },
   "_h": [                                    // Phần 3 – lịch sử thay đổi, giữ 50 mục gần nhất; mục đầu luôn là lúc tạo
@@ -440,9 +453,9 @@ kênh hệ thống `omnibox:sys:<topic>`.
 }
 ```
 
-Ghi: collection giao dịch **chỉ insert**; collection cấu hình và `global_*` **upsert theo `(_m.kind, _m.key)`**
+Ghi: collection giao dịch **chỉ insert**; collection cấu hình (`<idTenant>_config`, `global_config`) **upsert theo `(_m.kind, _m.key)`**
 (`$set vN.*` + `$inc _m.rev` + `$push _h` có `$slice`), xoá = `isArchived:true` → không sinh dị bản.
-Bí mật (mật khẩu SIP, `hapikey`, `pwd` vietguy, token trong `integrator.fields`, `apiKey`/`secret_api` của domain) mã hoá khi lưu.
+Bí mật (mật khẩu SIP, `hapikey`, `pwd` vietguy, token trong `integrator.fields`, `fields` của mọi integrator) mã hoá khi lưu.
 
 ### 10.3 Route
 
@@ -451,7 +464,7 @@ GET  /:idTenant/:idUser/:apiKey/:adapterName/:functionName?…   (đọc)      a
 POST /:idTenant/:idUser/:apiKey/:adapterName/:functionName     (ghi, JSON)  response: { success, result | error }
 ```
 
-Kiểm tra: `apiKey` khớp `global_tenants[idTenant]` (băm) → `idUser` có trong `<idTenant>_config` và còn hoạt động →
+Kiểm tra: `apiKey` khớp `global_config` `kind: tenant` của idTenant (băm) → `idUser` có trong `<idTenant>_config` và còn hoạt động →
 function được phép theo role. CORS cho `callbox.gcalls.co`, `call.gcalls.co`. Log và `_h[].api` luôn che `apiKey` thành `***`
 (key trong URL dễ lộ qua log Cloud Run, lịch sử trình duyệt, Referer → nên nhận thêm header `X-Api-Key`).
 
@@ -462,7 +475,7 @@ Mỗi collection cũ: (a) trình schema cũ → ánh xạ mới, danh sách func
 sang collection tiếp theo.
 
 **P0 – nền tảng** (`integrate/src`): `db/naming.ts`, `db/envelope.ts` (upsertByKey, archive, appendTx + tạo collection
-mới + `global_catalog`), `router.ts` (route, xác thực, CORS, che key), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
+mới + `kind: txCollection`), `router.ts` (route, xác thực, CORS, che key), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
 kết quả, `--dry-run`), test với Mongo giả.
 
 **P1 – user-service**
@@ -472,40 +485,35 @@ kết quả, `--dry-run`), test với Mongo giả.
 | `agent_<cc>` (1 881) | config `agent` | `agentGet`, `agentList` ↔ `GET /agents/all` | cache · index `v1.idSip`, `v1.idTeam` · báo `agentUpdated`/`cache-inv{user}` (m-web) |
 | `role_<cc>` (333) | config `role` | `roleGet`, `roleList` ↔ `role` trong `/session` | cache · báo `cache-inv{meta}` |
 | `team_<cc>` (27) | config `team` | `teamGet`, `teamList` | cache · ràng buộc `agent.idTeam`/`isLeader` |
-| `sipAccount_<cc>` (802) | config `sipAccount`, key `extension@domain` | `sipAccountGet` ↔ `sip` trong `/session`, `sipAccountList`, `sipAccountUnassigned`, `sipAccountUpsert`, `sipAccountArchive` | mật khẩu đang lưu rõ → mã hoá · unique key · báo "SIP đổi" (m-web `web-user-<id>.sip` đang cũ tới 24 giờ) |
+| `sipAccount_<cc>` (802) | config `integrator`, `templateName: sip`, key `sip:<extension>@<domain>` (§10.1a) | function chung của integrator (`integratorGet/List/Upsert/Archive` lọc `templateName=sip`) + `sipUnassigned` ↔ `sip` trong `/session` | mật khẩu đang lưu rõ → mã hoá trong `fields` · unique key · ghi sẵn `<t>_secrets/<u>` (Firestore) khi đổi |
 | `agentLogs_<cc>` (7 872) | giao dịch `agentLog` | `agentStatusSet` ↔ `PUT /agent/status`, `agentLogList` | chỉ insert (bỏ logic xoá/gộp cũ, gộp khi đọc) · index `{v1.idAgent, _m.createdAt}` · báo trạng thái realtime (Firestore) |
 
 **P2 – access-service**
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
-| `callcenter` (26) | config `callcenter` + `global_tenants` + tạo `<id>_config` | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · báo `cache-inv{cc}` |
-| `user` (1 739) | config `user` + `global_directory` | `userGet`, `userFind` ↔ trường user trong `/session` | unique email/username trong `directory` · báo `cache-inv{user}` |
+| `callcenter` (26) | config `callcenter` + `global_config` `kind: tenant` + tạo `<id>_config` | `tenantGet` ↔ `callcenter` trong `/session` (không trả `apikey`) | cache mạnh · báo `cache-inv{cc}` |
+| `user` (1 739) | config `user` + `global_config` `kind: login` | `userGet`, `userFind` ↔ trường user trong `/session` | unique `realm:login` trong `global_config` · báo `cache-inv{user}` |
 | `confirm` (9) | giao dịch `confirm` | `confirmCreate` ↔ `POST /confirm` | ngắn hạn → `isArchived` sau khi dùng |
 | `reminder` (835) | giao dịch `reminder` | `reminderList`, `reminderCreate` | thuộc CRM – cần chốt có giữ ở omnibox không |
-| `key` (22) | config `key` (+ băm vào `tenants` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
+| `key` (22) | config `key` (+ băm vào `kind: tenant` nếu dùng làm apiKey) | `keyList` | bí mật · báo m-api (`key:<id>`) |
 | `button` (14) | config `button` | `buttonGet` | báo `callButtonInfo` |
-| `endpoint` (12) | `global_apiEndpoints` | `apiEndpointList` | giới hạn tốc độ m-api · cache |
+| `endpoint` (12) | `global_config` `kind: apiEndpoint` (tạm giữ) | `apiEndpointList` | giới hạn tốc độ m-api · bỏ nếu không mở API công khai |
 
 **P3 – third-party-service**
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
 | `integrator` (105) | config `integrator` | `integratorList` ↔ `integrator` trong `/session` (bỏ `fields`, gom theo `host`/`templateName`), `integratorGet`, `integratorUpsert`, `integratorArchive` | `fields` chứa token → mã hoá · báo `integratorChanged/Deleted` + `epoch:meta` |
-| `template` (38) | `global_templates` | `templateGet` (theo tên) | cache · unique `name` · archive kéo theo endpoint + integrator |
-| `endpoint` (206) | `global_endpoints`, key `idTemplate:name` | `endpointGet`, `endpointByTemplate` ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique key · giữ transpose/untranspose `parameters` · gọi CRM ngoài không thuộc adapter `mongodb` |
-| `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt` (15) | config `provider` (v1 giữ dạng cũ) | `providerList` ↔ `hubspot{portalId}`, `nhanh{storeId}`, `sapo{tenant}`, `fpt{brands}`, `vietguy`, … trong `/session` | bí mật → mã hoá · báo `*Updated/*Deleted` · v2 có thể theo dạng `integrator` |
+| `template` (38) + `endpoint` (206) | `global_config` `kind: template`, key `name`; endpoint gộp vào `v1.endpoints.<name>` | `templateGet` (theo tên, kèm endpoints), `endpointByTemplate` ↔ phần tra cấu hình của `/integration/:tpl/endpoint/:name` | cache · unique `name` + tên endpoint trong template · giữ transpose/untranspose `parameters` · archive template kéo theo integrator · gọi CRM ngoài không thuộc adapter `mongodb` |
+| `hubspot`, `nhanh`, `vietguy`, `sapo`, `mio`, `nexmo`, `fpt` (15) | config `integrator`, `templateName` = tên nhà cung cấp (§10.1a); tạo thêm `kind: template` tương ứng (dữ liệu cũ chưa có) | function chung của integrator ↔ `hubspot{portalId}`, `nhanh{storeId}`, `sapo{tenant}`, `fpt{brands}`, `vietguy`, … trong `/session` | bí mật → mã hoá trong `fields` |
 | `clickToCall` (2) | config `clickToCall` | `clickToCallGet` | báo `callButtonInfo` |
 
-**P4 – record-service**
+**P4 – record-service: hoãn.** `domain` (134), `pbx` (9) vẫn ở DB cũ `record-service` trên Atlas; khi làm tới tính năng ghi âm
+thì hỏi lại người dùng cách giải quyết (không tạo `global_domains`, `global_pbxs`).
 
-| Collection cũ (doc) | Đích | Function | Cảnh báo |
-|---|---|---|---|
-| `domain` (134) | `global_domains`, key `name` | `domainGet`, `domainList` | cache · unique `name` · bí mật `apiKey/secret_api` · không có endpoint mobile → so với Mongo cũ / record.gcalls.co |
-| `pbx` (9) | `global_pbxs` | `pbxGet`, `pbxList` | b-record-service còn ghi DB cũ → chốt một nguồn ghi |
-
-**P5 – tổng hợp và chuyển hẳn**: `sessionCompose` ↔ `GET /session` (gộp callcenter, user, agent, role, sip, integrator,
-provider) · đồng bộ dữ liệu sau 2026-12-08 · xoá 4 DB cũ khi đã chuyển hẳn (cần xác nhận).
+**P5 – tổng hợp và chuyển hẳn**: `sessionCompose` ↔ `GET /session` (gộp callcenter, user, agent, role, integrator gồm
+SIP/SMS/CRM) · đồng bộ dữ liệu sau 2026-12-08 · xoá 4 DB cũ khi đã chuyển hẳn (cần xác nhận).
 
 ### 10.5 Kiểm thử I/O
 
@@ -526,7 +534,8 @@ so bản ghi không đổi) để tránh lệch giả; đăng nhập lại trư�
 2. Nguồn `apiKey`: tạo key mới cho từng tổng đài, chỉ lưu băm (đề xuất), hay dùng `callcenter.apikey` / `access-service.key`.
 3. Ngưỡng tạo collection giao dịch (đề xuất 200 000 document / 32 MB) và số mục `_h` giữ lại (đề xuất 50).
 4. Phần ghi agent/role/team/user/callcenter: hiện không dùng máy chủ gcallsce → đề xuất **integrate là nơi ghi** (công tác admin, §12), nếu chạy lại gcallsce thì đồng bộ qua webhook.
-5. 7 collection provider: chỉ v1 dạng cũ, hay thêm v2 theo dạng `integrator`.
+5. ~~7 collection provider: v1 dạng cũ hay dạng `integrator`~~ – **đã chốt 2026-12-09**: SIP, SMS, CRM đều khai báo theo bộ
+   `integrator` + `template` (§10.1a); trường cũ giữ trong `v1` kèm `v1.legacy`.
 6. Giữ `reminder` ở omnibox hay trả về gcallsce.
 
 ---
@@ -602,7 +611,7 @@ Redis và Mongo **không** mở cho trình duyệt (Redis không phân quyền t
 | sự kiện riêng (`smsInbound`, `recordFetched`, `callButtonInfo`) | `<t>_inbox/<eventId>` (trường `user`) (TTL 7 ngày); bên phát là webhook → integrate, hoặc widget click-to-call ghi trực tiếp (App Check) | theo sự kiện |
 | relay extension ↔ callbox | `postMessage` / `BroadcastChannel` trong trình duyệt | 0 |
 | gọi CRM ngoài, gửi SMS | client gọi trực tiếp bằng cấu hình nhận lúc xác thực lần đầu; **ngoại lệ** đi qua integrate: nhà cung cấp chặn CORS hoặc chỉ có `http://` (vd. vietguy `http://cloudsms.vietguys.biz:8088` – trình duyệt chặn mixed content), hoặc secret không được lộ cho agent | chỉ ngoại lệ |
-| job định kỳ, khoá | Cloud Scheduler → integrate; khoá `global_locks` | theo lịch |
+| job định kỳ | Cloud Scheduler → integrate; job idempotent, không cần khoá | theo lịch |
 
 ### 12.2 Dữ liệu trên Firestore (database `omnibox`) / RTDB
 
@@ -610,7 +619,7 @@ Quy ước tên theo §10.1 (`<t>` = idTenant, `<u>` = idUser).
 
 | Đường dẫn | Nội dung | Ai ghi |
 |---|---|---|
-| `<t>_config/tenant` | cấu hình tổng đài gộp 1 doc (callcenter, integrator bỏ `fields`, provider bỏ secret, template, endpoint cần dùng) | integrate (Admin SDK) |
+| `<t>_config/tenant` | cấu hình tổng đài gộp 1 doc (callcenter, integrator gồm SIP/SMS/CRM bỏ `fields`, template, endpoint cần dùng) | integrate (Admin SDK) |
 | `<t>_config/directory` | danh sách agent/role/team gộp 1 doc | integrate |
 | `<t>_config/user_<u>` | hồ sơ, role, quyền | integrate |
 | `<t>_secrets/<u>` | SIP (cả mật khẩu – softphone cần để đăng ký), credential tích hợp được phép giao cho client | integrate; chỉ chính user đọc |
