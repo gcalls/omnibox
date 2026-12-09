@@ -521,6 +521,10 @@ sang collection tiếp theo.
 mới + `kind: txCollection`), `router.ts` (route, xác thực, CORS, che key), `auth.ts` (`/auth/:tenant/options`, `/auth/session` – §12.4), `cache.ts`, `scripts/migrate.ts` (chạy lại vẫn ra cùng
 kết quả, `--dry-run`), test với Mongo giả.
 
+**P0 – đã xong (2026-12-10):** toàn bộ mục trên + `jobs/flush.ts`, `rules/` (nháp, chưa publish), 11 test
+(MemoryStore, Firebase giả). Ngưỡng giao dịch/`_h` lấy từ env `TX_MAX_DOCS`, `TX_MAX_BYTES`, `HISTORY_MAX`
+(mặc định 200 000 / 32 MB / 50 – còn hỏi lại, §10.6 #3).
+
 **P1 – user-service**
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
