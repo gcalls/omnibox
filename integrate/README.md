@@ -18,11 +18,15 @@ deno task check && deno task test
 Sửa bí mật: chỉnh `1config/…` rồi `bash scripts/1config.sh pack` (tar.gz + gpg AES256) – chỉ commit `1config.tar.gpg`.
 
 ## CI/CD (`.github/workflows/integrate.yml`)
+
+Một service Cloud Run `integrate`, mỗi nhánh một **tag revision** (giống channel của Firebase Hosting):
+
 ```
-dev-*  ──PR──► dev ──PR──► test ──PR──► main
- check          build image :<cây integrate/> → integrate-dev
-                               cùng image → integrate-test
-                                              cùng image → integrate (integrate.gcalls.co)
+dev-*  ──PR──► dev ──────────PR──► test ──────────PR──► main
+ check          build image         cùng image          cùng image
+                → tag dev (0%)      → tag test (0%)     → tag prod (100%) = integrate.gcalls.co
+                https://dev---integrate-….a.run.app      https://test---…
 ```
+
 Image: `asia-southeast1-docker.pkg.dev/omnibox-515602/omnibox/integrate:<tree>`. Một service account duy nhất:
 `play-publisher@omnibox-515602` (WIF cho CI + runtime Cloud Run).

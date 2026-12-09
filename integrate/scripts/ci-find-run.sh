@@ -4,8 +4,8 @@
 #  Tìm lần chạy integrate.yml thành công trên <branch> có job <job> thành công và cây integrate/ của commit đó
 #  TRÙNG HỆT cây integrate/ của HEAD (merge PR tạo commit mới nhưng nội dung không đổi).
 #    bash integrate/scripts/ci-find-run.sh <branch> "<job name>"
-#    vd. test cần:  dev  "Build + deploy dev (integrate-dev)"
-#        main cần:  test "Deploy test (integrate-test)"
+#    vd. test cần:  dev  "Build + deploy dev (tag dev)"
+#        main cần:  test "Deploy test (tag test)"
 #  Env: GH_TOKEN, GITHUB_REPOSITORY. Ghi run_id=, run_number=, sha=, tree= vào $GITHUB_OUTPUT.
 # =====================================================================================
 set -euo pipefail
