@@ -561,15 +561,18 @@ await cmp('/agents/all', 'agentList', {}, { ignore: ['_m', '_h'], sortBy: '_id' 
 `apiKey` hỏi một lần, giữ trong `sessionStorage`, không in ra. Atlas là bản chụp 2026-12-08 nên phải đồng bộ lại (hoặc chỉ
 so bản ghi không đổi) để tránh lệch giả; đăng nhập lại trước khi so `/session` vì mobile trả từ cache phiên.
 
-### 10.6 Cần chốt trước P0
+### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
-1. Múi giờ mốc `timeNumber` (đề xuất +07:00); dữ liệu trước 2026 dồn vào collection `<idTenant>_000000000`.
-2. Nguồn `apiKey`: tạo key mới cho từng tổng đài, chỉ lưu băm (đề xuất), hay dùng `callcenter.apikey` / `access-service.key`.
-3. Ngưỡng tạo collection giao dịch (đề xuất 200 000 document / 32 MB) và số mục `_h` giữ lại (đề xuất 50).
-4. Phần ghi agent/role/team/user/callcenter: hiện không dùng máy chủ gcallsce → đề xuất **integrate là nơi ghi** (công tác admin, §12), nếu chạy lại gcallsce thì đồng bộ qua webhook.
-5. ~~7 collection provider: v1 dạng cũ hay dạng `integrator`~~ – **đã chốt 2026-12-09**: SIP, SMS, CRM đều khai báo theo bộ
-   `integrator` + `template` (§10.1a); trường cũ giữ trong `v1` kèm `v1.legacy`.
-6. Giữ `reminder` ở omnibox hay trả về gcallsce.
+| # | Vấn đề | Chốt |
+|---|---|---|
+| 1 | Mốc `timeNumber` | ✅ **UTC** (`2026-01-01T00:00:00Z`); dữ liệu trước 2026 dồn vào `<idTenant>_000000000` |
+| 2 | Nguồn `apiKey` | ✅ **giữ nguyên giá trị cũ** để đối chiếu với hệ thống cũ; được đổi tên trường, không đổi giá trị |
+| 3 | Ngưỡng collection giao dịch (đề xuất 200 000 doc / 32 MB), số mục `_h` (đề xuất 50) | ⏳ hỏi lại khi làm tới |
+| 4 | Nơi ghi agent/role/team/user/callcenter (integrate / chỉ đọc / gcallsce + đồng bộ) | ⏳ hỏi lại **từng thực thể** khi làm tới |
+| 5 | ~~7 collection provider~~ | ✅ chốt 2026-12-09: bộ `integrator` + `template` (§10.1a), trường cũ giữ trong `v1` kèm `v1.legacy` |
+| 6 | `reminder` giữ ở omnibox hay trả về gcallsce | ⏳ hỏi lại khi làm P2 |
+| 7 | User Atlas cho integrate | ✅ tạm dùng `gad` (đổi sang user riêng sau) |
+| 8 | Multi-tenancy Identity Platform (đang bật từ 08/12) | ⏳ hỏi lại khi làm tới |
 
 ---
 
