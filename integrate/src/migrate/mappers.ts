@@ -48,3 +48,23 @@ registerMapper({
     return { agentIdMatchesUser: match, agentWithoutUser: miss, userInOtherTenant: otherTenant };
   },
 });
+
+// ---------------------------------------------------------------- P1 · role_<cc>, team_<cc> → <cc>_config kind role / team
+// (duyệt 2026-12-10) cùng quy tắc agent: _id giữ nguyên, deleted → _m.isArchived, trường khác giữ nguyên trong v1.
+for (const [prefix, kind] of [["role_", "role"], ["team_", "team"]] as const) {
+  registerMapper({
+    source: `user-service.${prefix}`,
+    collections: byPrefix(prefix),
+    map(doc, coll): Mapped[] {
+      return [{
+        type: "config",
+        tenant: coll.slice(prefix.length),
+        kind,
+        key: String(doc._id),
+        _id: String(doc._id),
+        data: legacyV1(doc, "user-service", coll, ["deleted"]),
+        archived: doc.deleted === true,
+      }];
+    },
+  });
+}

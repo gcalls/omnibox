@@ -536,6 +536,8 @@ kết quả, `--dry-run`), test với Mongo giả.
   + `v1.legacy`; function `agentGet`, `agentList` (dạng cũ, so I/O), `directoryRebuild` (bản chiếu `<t>_config/directory`);
   index `v1.idSip`, `v1.idTeam`. Dry-run: 1 881 doc / 26 tổng đài, 875 archive; 1 734 `_id` khớp `access-service.user`,
   **147 agent không có user** (vẫn chuyển, xem lại khi làm P2 `user`).
+- ✅ `role_<cc>` (333 doc / 26 tổng đài), `team_<cc>` (27 doc / 10 tổng đài) – duyệt + chuyển 2026-12-10, cùng quy tắc agent;
+  function `roleGet`, `roleList`, `teamGet`, `teamList`; bản chiếu `directory` gồm `agents`, `roles`, `teams`.
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
