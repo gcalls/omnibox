@@ -20,7 +20,9 @@ const PUBLIC =
 // tên trường thế hệ 1 → các tên tương ứng có thể gặp trong integrator.fields (thế hệ 2)
 const ALIAS: Record<string, string[]> = {
   u: ["u", "username"],
+  account: ["u", "username", "account"],
   pwd: ["pwd", "password"],
+  password: ["pwd", "password"],
   from: ["from", "Brandname", "BrandName"],
   brand: ["from", "Brandname", "BrandName"],
   apikey: ["api_key", "apikey", "api-key", "ApiKey"],
