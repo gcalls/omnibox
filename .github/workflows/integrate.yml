@@ -27,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: 'deploy = luồng của nhánh; inspect = đọc schema Mongo (chỉ đọc); migrate = chuyển dữ liệu'
+        description: 'deploy = luồng của nhánh; inspect = đọc schema (chỉ đọc); migrate = chuyển dữ liệu; orphans = agent không có user (--apply để xoá)'
         type: choice
-        options: [deploy, inspect, migrate]
+        options: [deploy, inspect, migrate, orphans, schema-sync, explain]
         default: deploy
       args:
         description: 'inspect: --db user-service --prefix agent_ | migrate: --source <db.collection> [--tenant x] [--dry-run]'
@@ -176,8 +176,8 @@ jobs:
 
   # ============================== khi cần: đọc schema / chuyển dữ liệu (máy local không vào được Atlas) ==============================
   data:
-    name: ${{ inputs.task == 'migrate' && 'Migrate' || 'Inspect' }} (${{ inputs.args }})
-    if: github.event_name == 'workflow_dispatch' && (inputs.task == 'inspect' || inputs.task == 'migrate')
+    name: ${{ inputs.task }} (${{ inputs.args }})
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["inspect","migrate","orphans","schema-sync","explain"]'), inputs.task)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -191,9 +191,10 @@ jobs:
         env:
           TASK: ${{ inputs.task }}
           ARGS: ${{ inputs.args }}
+          MONGO_SLOW_MS: '5000'   # runner GitHub ở xa Atlas (~220 ms/lượt) – chỉ log thao tác thật sự chậm
         run: |
           read -ra argv <<< "$ARGS"
-          script=scripts/inspect.ts; [ "$TASK" = migrate ] && script=scripts/migrate.ts
+          script="scripts/$TASK.ts"; case "$TASK" in migrate|inspect|orphans|schema-sync|explain) ;; *) exit 2 ;; esac
           deno run -A --env-file=.env "$script" "${argv[@]}" | tee /tmp/out.md
           { echo "### integrate $TASK $ARGS"; echo; cat /tmp/out.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v5
@@ -202,6 +203,16 @@ jobs:
           name: ${{ inputs.task }}-output
           path: /tmp/out.md
           if-no-files-found: ignore
+      # dữ liệu cá nhân (email…) chỉ nằm trong artifact riêng, giữ 1 ngày – không in ra log / summary
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ inputs.task }}-private
+          path: /tmp/private/
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Dọn cấu hình đã giải mã
         if: always()
-        run: bash scripts/1config.sh clean
+        run: |
+          bash scripts/1config.sh clean
+          rm -rf /tmp/private
