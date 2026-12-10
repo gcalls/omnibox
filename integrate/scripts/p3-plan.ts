@@ -8,56 +8,8 @@
 import { MongoClient } from "mongodb";
 
 const client = new MongoClient(Deno.env.get("MONGO_SRV")!, { appName: "integrate-p3-plan" });
-type D = Record<string, unknown>;
-const alive = (d: D) => d.deleted !== true;
-async function h(x: unknown, n = 4) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(x)));
-  return [...new Uint8Array(d)].slice(0, n).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-const norm = (s: string) =>
-  s.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, "{$1}").replace(/\{\s*([\w.-]+)\s*\}/g, "{$1}")
-    .replace(/(^|[/=&?.])[:]([A-Za-z_][\w]*)/g, "$1{$2}");
 
-/** tách url → host mẫu + đường dẫn mẫu */
-function splitUrl(raw: string) {
-  const u = norm(raw.trim());
-  const m = u.match(/^(https?:\/\/[^/?#]+)(.*)$/i) ?? u.match(/^(\{[\w.-]+\}[^/?#]*)(.*)$/);
-  const host = (m ? m[1] : "").toLowerCase();
-  let path = m ? m[2] : u;
-  path = path.replace(/\/\d+(?=\/|\?|$)/g, "/{id}").replace(/\/[0-9a-f]{16,}(?=\/|\?|$)/gi, "/{id}") || "/";
-  return { host, path };
-}
-function brandOf(host: string, fallback: string) {
-  const bare = host.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
-  const fixed = bare.slice(bare.lastIndexOf("}") + 1).replace(/^[.-]/, "");
-  const labels = fixed.split(".").filter(Boolean);
-  if (labels.length < 2) return fallback;
-  const sld = ["com", "net", "org", "edu", "gov"].includes(labels[labels.length - 2]) && labels.length >= 3
-    ? labels[labels.length - 3]
-    : labels[labels.length - 2];
-  const map: Record<string, string> = {
-    hubapi: "hubspot",
-    zohoapis: "zoho",
-    force: "salesforce",
-    zohocloud: "zoho",
-  };
-  return map[sld] ?? sld;
-}
-async function formatOf(e: D) {
-  const { path } = splitUrl(String(e.url ?? ""));
-  const params = Object.entries((e.parameters ?? {}) as D).map(([k, v]) => `${k}@${v}`).sort();
-  const hp = e.hardParams && typeof e.hardParams === "object"
-    ? Object.entries(e.hardParams as D).map(([k, v]) =>
-      `${k}:${Object.keys((v ?? {}) as D).sort().join(",")}`
-    ).sort()
-    : typeof e.hardParams === "string" && e.hardParams
-    ? ["<string>"]
-    : [];
-  const resp = e.response && typeof e.response === "object" ? Object.keys(e.response as D).sort() : [];
-  const method = String(e.method ?? "GET").toUpperCase();
-  return { method, path, fp: await h({ method, path, params, hp, resp }) };
-}
-const NON_SECRET = /^(host|domain|crmUrl|url|portalId|tenant|tenant_id|region|storeId|idShop)$/;
+import { alive, brandOf, type D, formatOf, h, NON_SECRET, splitUrl } from "./p3_lib.ts";
 
 try {
   const tp = client.db("third-party-service"),
