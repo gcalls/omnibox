@@ -191,6 +191,7 @@ jobs:
         env:
           TASK: ${{ inputs.task }}
           ARGS: ${{ inputs.args }}
+          MONGO_SLOW_MS: '5000'   # runner GitHub ở xa Atlas (~220 ms/lượt) – chỉ log thao tác thật sự chậm
         run: |
           read -ra argv <<< "$ARGS"
           script="scripts/$TASK.ts"; case "$TASK" in migrate|inspect|orphans|schema-sync|explain) ;; *) exit 2 ;; esac
