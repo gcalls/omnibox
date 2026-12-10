@@ -133,7 +133,11 @@ Deno.test("P3 integrator: 1 integrator mặc định / tenant, secret mã hoá t
   eq(d.v1.members, ["a1"]); // a2 đã xoá, a3 không có user
   eq(d.v1.connectors.map((c: { id: string }) => c.id), ["I1", "I2", "vietguy:V1"]);
   const [hub, bitrix, vg] = d.v1.connectors;
-  eq(hub.spec, { template: "hubspot", range: "^1.0.0" });
+  is(hub.spec.from, "hubspot@1.0.0");
+  is(hub.spec.inline.name, "hubspot");
+  eq(hub.spec.inline.endpoints.map((e: { name: string }) => e.name), ["search_contact"]); // chép, không tham chiếu
+  eq(hub.spec.inline.auth.parameters.map((p: { name: string }) => p.name), ["hapikey", "domain"]);
+  is(bitrix.spec.from, null);
   eq(hub.config, { host: "https://api.hubapi.com" });
   eq(hub.accounts[0].config, { domain: "acme" });
   ok(Secrets.isEncrypted(hub.accounts[0].credentials.hapikey));

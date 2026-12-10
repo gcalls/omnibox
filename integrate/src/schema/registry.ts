@@ -223,9 +223,9 @@ export const SCHEMAS: Record<string, KindSchema> = {
               label: strOrNull,
               spec: {
                 type: "object",
+                // chốt 2026-12-10: connector luôn chạy độc lập – template chỉ chép vào lúc tạo
                 properties: {
-                  template: str,
-                  range: str,
+                  from: strOrNull, // "<template>@<version>" đã chép từ đó (null = tự khai báo)
                   inline: {
                     type: "object",
                     properties: {
@@ -238,6 +238,7 @@ export const SCHEMAS: Record<string, KindSchema> = {
                     additionalProperties: false,
                   },
                 },
+                required: ["inline", "from"],
                 additionalProperties: false,
               },
               config: loose,

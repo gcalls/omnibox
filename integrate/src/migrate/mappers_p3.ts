@@ -140,6 +140,7 @@ let members = new Map<string, string[]>();
 let tplById = new Map<string, Doc>();
 let tplNames = new Set<string>();
 let legacyEps: Doc[] = [];
+let epByTemplateAll = new Map<string, Doc[]>();
 let buckets = new Map<string, Bucket>();
 let rep: Record<string, number> = {};
 const inc = (k: string, n = 1) => (rep[k] = (rep[k] ?? 0) + n);
@@ -211,7 +212,13 @@ registerMapper({
     const tpls = await tp.coll("template").find({});
     tplById = new Map(tpls.map((t) => [String(t._id), t]));
     tplNames = new Set(tpls.map((t) => String(t.name)));
-    legacyEps = (await tp.coll("endpoint").find({})).filter((e) => alive(e) && !e.idTemplate);
+    const eps = (await tp.coll("endpoint").find({})).filter(alive);
+    legacyEps = eps.filter((e) => !e.idTemplate);
+    epByTemplateAll = new Map();
+    for (const e of eps.filter((e) => e.idTemplate)) {
+      const k = String(e.idTemplate);
+      epByTemplateAll.set(k, [...(epByTemplateAll.get(k) ?? []), e]);
+    }
   },
   async map(d, coll) {
     const t = String(d.idCallcenter ?? "");
@@ -229,7 +236,7 @@ registerMapper({
       b.connectors.push({
         id,
         label: coll,
-        spec: { inline: { name: coll, engine: `m-integrate-service/${coll}` } },
+        spec: { inline: { name: coll, engine: `m-integrate-service/${coll}` }, from: null },
         config: {},
         accounts: [{ id: "default", label: null, config, credentials, users: ["*"] }],
         settings: {},
@@ -248,18 +255,32 @@ registerMapper({
       ? String(d.templateName)
       : null;
     const group = s(d.integrator);
-    const spec = tplName ? { template: tplName, range: "^1.0.0" } : {
-      inline: {
-        name: group ?? id,
-        engine: null,
-        auth: authOf(
-          d.fields ? Object.fromEntries(Object.keys(d.fields as object).map((k) => [k, null])) : {},
-          [],
-        ),
-        endpoints: group ? inlineEndpoints(group, s(d.host)) : [],
-      },
-    };
-    inc(tplName ? "connector theo template" : "connector tuỳ biến (inline)");
+    // §10.12 (chốt 2026-12-10): template chỉ để khai báo nhanh – connector luôn CHÉP auth + endpoints (spec.inline),
+    // spec.from ghi nguồn gốc; xoá/sửa template không ảnh hưởng connector đang chạy.
+    const tplEps = tpl ? (epByTemplateAll.get(String(tpl._id)) ?? []).map(endpointOf) : [];
+    const spec = tplName
+      ? {
+        inline: {
+          name: tplName,
+          engine: null,
+          auth: authOf(tpl?.parameters, tplEps),
+          endpoints: tplEps.sort((a, b) => String(a.name).localeCompare(String(b.name))),
+        },
+        from: `${tplName}@1.0.0`,
+      }
+      : {
+        inline: {
+          name: group ?? id,
+          engine: null,
+          auth: authOf(
+            d.fields ? Object.fromEntries(Object.keys(d.fields as object).map((k) => [k, null])) : {},
+            [],
+          ),
+          endpoints: group ? inlineEndpoints(group, s(d.host)) : [],
+        },
+        from: null,
+      };
+    inc(tplName ? "connector chép từ template" : "connector tuỳ biến (không template)");
     const secretSrc: Record<string, unknown> = { ...(d.fields as Record<string, unknown> ?? {}) };
     if (s(d.token)) secretSrc.token = d.token;
     if (d.get_token_fields && typeof d.get_token_fields === "object") {
