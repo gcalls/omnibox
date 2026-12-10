@@ -538,6 +538,11 @@ kết quả, `--dry-run`), test với Mongo giả.
   **147 agent không có user** (vẫn chuyển, xem lại khi làm P2 `user`).
 - ✅ `role_<cc>` (333 doc / 26 tổng đài), `team_<cc>` (27 doc / 10 tổng đài) – duyệt + chuyển 2026-12-10, cùng quy tắc agent;
   function `roleGet`, `roleList`, `teamGet`, `teamList`; bản chiếu `directory` gồm `agents`, `roles`, `teams`.
+- ⏸ **Bảo lưu (2026-12-10):** `sipAccount_<cc>` (802 doc → `kind: integrator` templateName `sip`, key `sip:<ext>@<domain>`,
+  mật khẩu mã hoá, `sipList/sipGet/sipUnassigned/secretsRebuild`) và `agentLogs_<cc>` (7 872 doc → giao dịch
+  `kind: agentLog`, `agentLogList/agentStatusSet`) – **hỏi lại sau khi xong P3 third-party-service**.
+- 🔎 Trước mỗi bước tiếp theo: người dùng kiểm duyệt cấu trúc document đã chuyển (`inspect --db omnibox --suffix _config
+  --kind <kind> --example`).
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
