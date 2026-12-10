@@ -22,6 +22,8 @@ const RENAME: Record<string, string> = {
 const CUSTOM = new Set(["salesforce", "gosu", "icanread", "api", "dynamics", "odoo"]);
 const PENDING = new Set(["gcalls"]);
 const ORG_FIELDS = /^(domain|portalId|tenant|tenant_id|storeId|crmUrl|url)$/;
+// tên người gửi (brandname / số gửi) không phải credential → senders[] của account
+const SENDER = /^(from|brand|Brandname|BrandName|sender)$/;
 
 try {
   const tp = client.db("third-party-service"),
@@ -99,7 +101,11 @@ try {
       : CUSTOM.has(brand)
       ? "(custom)"
       : brand;
-    const creds = await h({ fields, token: i.token ?? null, gt: i.get_token_fields ?? null });
+    const credFields = Object.fromEntries(Object.entries(fields).filter(([k]) => !SENDER.test(k)));
+    const senderVals = Object.entries(fields).filter(([k, v]) => SENDER.test(k) && v).map(([, v]) =>
+      String(v)
+    );
+    const creds = await h({ fields: credFields, token: i.token ?? null, gt: i.get_token_fields ?? null });
     const identity = Object.entries(pub).filter(([k]) => ORG_FIELDS.test(k)).sort().map(([k, v]) =>
       `${k}=${v}`
     );
@@ -111,6 +117,7 @@ try {
     const same = conns.find((c) => c.tenant === t && c.notes.includes(`#${exact}`));
     if (same) {
       merged++;
+      for (const v of senderVals) same.senders.add(await h(v, 2));
       same.olds.push(String(i._id).slice(-4));
       if (i.host) same.whitelist++;
       continue;
@@ -122,6 +129,7 @@ try {
       org.olds.push(String(i._id).slice(-4));
       if (i.host) org.whitelist++;
       org.notes.push(`#${exact}`);
+      for (const v of senderVals) org.senders.add(await h(v, 2));
       continue;
     }
     conns.push({
@@ -133,7 +141,7 @@ try {
       accounts: new Set([creds]),
       olds: [String(i._id).slice(-4)],
       whitelist: i.host ? 1 : 0,
-      senders: new Set(),
+      senders: new Set(await Promise.all(senderVals.map((v) => h(v, 2)))),
       notes: [`#${exact}`],
       orgKey,
     });
@@ -181,9 +189,16 @@ try {
           orgKey: `${t}|mio`,
         });
         act = "custom connector mới";
-      } else if (coll === "sapo" && !target) act = "connector riêng (store khác) – chờ chốt";
-      else if (!target) act = "không có connector cùng bên → connector mới";
-      else {
+      } else if (coll === "sapo") act = "connector riêng (store khác hẳn 3 connector sapo) – chờ chốt";
+      else if (!target) {
+        const dead = ints.some((x) =>
+          String(x.idCallcenter) === t && P3_EXCLUDED_INTEGRATORS[String(x._id)] &&
+          PROV[coll].test(String(x.integrator ?? ""))
+        ) || coll === "nhanh";
+        act = dead
+          ? "bỏ (trùng integrator đã loại – host không còn)"
+          : "không có connector cùng bên → connector mới";
+      } else {
         const brand = d.brand ?? d.from;
         if (brand) target.senders.add(await h(brand, 2));
         act = `gộp vào connector ${target.label} (${target.template})${brand ? " · thêm sender" : ""}`;
