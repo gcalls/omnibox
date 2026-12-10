@@ -31,7 +31,7 @@ Deno.test("mapper agent_: tenant có _ và @, deleted → archive, verify với 
       deleted: false,
       accessPermission: ["extension"],
     },
-    { _id: "u2", _v: "1.0", role: "r1", idSip: null, deleted: true, accessPermission: [] },
+    { _id: "u2", _v: "1.0", role: "r1", idSip: null, deleted: true, accessPermission: [] }, // không có user → mồ côi
   ]);
   await userSvc.coll("agent_r1Tlh85p@").insertOne({
     _id: "u3",
@@ -47,20 +47,23 @@ Deno.test("mapper agent_: tenant có _ và @, deleted → archive, verify với 
   const db = (n: string) => (n === "user-service" ? userSvc : accessSvc);
 
   const dry = await runMigration(userSvc, target, m, ctx, { dryRun: true, limits, db });
-  eq(dry.byTenant, { "t0_tzZm7F": 2, "r1Tlh85p@": 1 });
-  is(dry.archived, 1);
+  eq(dry.byTenant, { "t0_tzZm7F": 1, "r1Tlh85p@": 1 }); // u2 mồ côi → bỏ qua
+  is(dry.skipped, 1);
+  is(dry.archived, 0);
   eq(dry.verify, { agentIdMatchesUser: 1, agentWithoutUser: 1, userInOtherTenant: 1 });
 
   const r = await runMigration(userSvc, target, m, ctx, { dryRun: false, limits, db });
-  is(r.create, 3);
+  is(r.create, 2);
   const a = (await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u1" }))!;
   is(a._id, "u1");
   is(a._m.tenant, "t0_tzZm7F");
   is(a.v1.idSip, "s1");
   is(a.v1.deleted, undefined);
-  eq(a.v1.legacy, { db: "user-service", collection: "agent_t0_tzZm7F", _id: "u1" });
-  is((await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u2" }))!._m.isArchived, true);
-  is((await runMigration(userSvc, target, m, ctx, { dryRun: false, limits, db })).noop, 3);
+  is(a.v1.legacy, undefined);
+  eq(a._m.origin.legacy, { db: "user-service", collection: "agent_t0_tzZm7F", _id: "u1" });
+  is(a._m.origin.api, "migration");
+  is(await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u2" }), null);
+  is((await runMigration(userSvc, target, m, ctx, { dryRun: false, limits, db })).noop, 2);
 });
 
 Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi bản chiếu", async () => {
@@ -72,7 +75,6 @@ Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi b�
     role: "r1",
     idTeam: "tm",
     notes: "n",
-    legacy: {},
   }, { _id: "u1" });
   await upsertByKey(store, ctx, `${t}_config`, t, "agent", "u2", { role: "r1" }, {
     _id: "u2",

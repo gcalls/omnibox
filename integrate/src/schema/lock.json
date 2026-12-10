@@ -1,0 +1,14 @@
+{
+  "dbVersion@1.0.0": "omnibox: <t>_config · <t>_<timeNumber UTC> · global_config · _m/vN/_h · tách tenant theo hậu tố",
+  "agent@1.0.0": "d6b04846feb12429",
+  "role@1.0.0": "2bf36ad69fa23e2b",
+  "team@1.0.0": "b8cd18dd4ff57fd4",
+  "migration@1.0.0": "82ef96cebaf5fbe1",
+  "txCollection@1.0.0": "6852e3d44f037acf",
+  "schema@1.0.0": "82ef96cebaf5fbe1",
+  "dbVersion@1.0.0#schema": "82ef96cebaf5fbe1",
+  "callcenter@0.1.0": "82ef96cebaf5fbe1",
+  "user@0.1.0": "82ef96cebaf5fbe1",
+  "call@0.1.0": "82ef96cebaf5fbe1",
+  "agentLog@0.1.0": "82ef96cebaf5fbe1"
+}

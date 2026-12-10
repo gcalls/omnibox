@@ -3,16 +3,43 @@ import { type Coll, type Doc, DuplicateKeyError, type Filter, type Store } from 
 
 const isDup = (e: unknown) => (e as { code?: number })?.code === 11000;
 
+/** ngưỡng log thao tác chậm (ms) – §10.10 */
+export const SLOW_MS = Number(Deno.env.get("MONGO_SLOW_MS") ?? 100);
+
+/** hình dạng filter: giữ khoá + toán tử, thay giá trị bằng "?" (không lộ dữ liệu) */
+export function shape(x: unknown): unknown {
+  if (Array.isArray(x)) return x.length ? [shape(x[0])] : [];
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, shape(v)]));
+  return "?";
+}
+
+async function timed<T>(op: string, coll: string, filter: unknown, run: () => Promise<T>): Promise<T> {
+  const t0 = performance.now();
+  try {
+    return await run();
+  } finally {
+    const ms = Math.round(performance.now() - t0);
+    if (ms >= SLOW_MS) console.warn(JSON.stringify({ slowMongo: op, coll, filter: shape(filter), ms }));
+  }
+}
+
 class MongoColl implements Coll {
   constructor(private c: Collection<Document>) {}
   findOne(filter: Filter) {
-    return this.c.findOne(filter) as Promise<Doc | null>;
+    return timed(
+      "findOne",
+      this.c.collectionName,
+      filter,
+      () => this.c.findOne(filter) as Promise<Doc | null>,
+    );
   }
   find(filter: Filter, opts: { limit?: number; sort?: Record<string, 1 | -1> } = {}) {
-    let cur = this.c.find(filter);
-    if (opts.sort) cur = cur.sort(opts.sort);
-    if (opts.limit) cur = cur.limit(opts.limit);
-    return cur.toArray() as Promise<Doc[]>;
+    return timed("find", this.c.collectionName, { filter, sort: opts.sort }, () => {
+      let cur = this.c.find(filter);
+      if (opts.sort) cur = cur.sort(opts.sort);
+      if (opts.limit) cur = cur.limit(opts.limit);
+      return cur.toArray() as Promise<Doc[]>;
+    });
   }
   async insertOne(doc: Doc) {
     try {
@@ -56,6 +83,15 @@ export class MongoStore implements Store {
   async listCollections() {
     return (await this.db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name).sort();
   }
+  /** collection giao dịch (§10.10): theo agent + thời gian, theo thời gian, theo bucket (sharding L2) */
+  async ensureTxIndexes(name: string) {
+    if (this.indexed.has(name)) return;
+    const c = this.db.collection(name);
+    await c.createIndex({ "_m.kind": 1, "v1.idAgent": 1, "_m.createdAt": -1 }, { name: "kind_agent_time" });
+    await c.createIndex({ "_m.kind": 1, "_m.createdAt": -1 }, { name: "kind_time" });
+    this.indexed.add(name);
+  }
+
   async ensureConfigIndexes(name: string) {
     if (this.indexed.has(name)) return;
     const c = this.db.collection(name);

@@ -62,6 +62,7 @@ export function createApp(cfg: Config, deps: Deps = realDeps(cfg)) {
   app.use("*", async (c, next) => {
     const t0 = performance.now();
     await next();
+    c.res.headers.set("Server-Timing", `app;dur=${(performance.now() - t0).toFixed(1)}`);
     if (c.req.path !== "/health") {
       console.log(
         `${c.req.method} ${maskPath(c.req.path)} ${c.res.status} ${Math.round(performance.now() - t0)}ms`,

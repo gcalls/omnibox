@@ -1,4 +1,4 @@
-import { deepStrictEqual as eq, ok, strictEqual as is } from "node:assert";
+import { deepStrictEqual as eq, ok, rejects, strictEqual as is } from "node:assert";
 import { MemoryStore } from "./store.ts";
 import { configColl, parseColl, timeNumber } from "./naming.ts";
 import { appendTx, archiveByKey, getConfig, upsertByKey, type WriteCtx } from "./envelope.ts";
@@ -29,19 +29,27 @@ Deno.test("timeNumber theo UTC, trước 2026 → 000000000", () => {
 Deno.test("upsertByKey: create → noop → update → archive; _h giữ mục tạo", async () => {
   const s = new MemoryStore();
   const c = configColl("t1");
-  const r1 = await upsertByKey(s, ctx, c, "t1", "agent", "a1", { name: "A" }, { _id: "legacy1" });
+  const r1 = await upsertByKey(s, ctx, c, "t1", "team", "a1", { name: "A" }, {
+    _id: "legacy1",
+    createdAt: 1000,
+  });
   is(r1.op, "create");
   is(r1.doc._id, "legacy1");
-  is((await upsertByKey(s, ctx, c, "t1", "agent", "a1", { name: "A" })).op, "noop");
-  for (const n of ["B", "C", "D", "E", "F"]) await upsertByKey(s, ctx, c, "t1", "agent", "a1", { name: n });
+  is(r1.doc._m.createdAt, 1000);
+  is(r1.doc._m.schema, "1.0.0");
+  ok(r1.doc._m.bucket >= 0 && r1.doc._m.bucket < 1024);
+  is((await upsertByKey(s, ctx, c, "t1", "team", "a1", { name: "A" })).op, "noop");
+  await rejects(() => upsertByKey(s, ctx, c, "t1", "team", "a1", { foo: 1 }), /trường lạ/);
+  await rejects(() => upsertByKey(s, ctx, c, "t1", "nokind", "x", {}), /chưa có trong/);
+  for (const n of ["B", "C", "D", "E", "F"]) await upsertByKey(s, ctx, c, "t1", "team", "a1", { name: n });
   const d = (await s.coll(c).findOne({ "_m.key": "a1" }))!;
   is(d._m.rev, 6);
   is(d.v1.name, "F");
   is(d._h.length, 4);
   is(d._h[0].op, "create");
   eq(d._h[3].fields, ["name"]);
-  await archiveByKey(s, ctx, c, "t1", "agent", "a1");
-  is(await getConfig(s, "t1", "agent", "a1"), null);
+  await archiveByKey(s, ctx, c, "t1", "team", "a1");
+  is(await getConfig(s, "t1", "team", "a1"), null);
   is(await s.coll(c).count(), 1); // không sinh dị bản
 });
 
