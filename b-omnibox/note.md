@@ -709,6 +709,28 @@ Tenant ─┬─ integrator A ◀── user 1, user 2     (1 user kích hoạt 
   mọi agent kích hoạt integrator đó; `sipAccount_` → `accounts[]` của connector SIP (`users` từ `agent.idSip`);
   `info.dataFunction` → tab script, `logFunction/preLogFunction` → hooks, `setName` → `callerName`.
 
+#### 10.12a Chốt bổ sung (2026-12-10, sau khi đọc mã cũ + dữ liệu thật) – thay các dòng mâu thuẫn ở trên
+
+| Chủ đề | Chốt |
+|---|---|
+| SIP | **Không** lưu ở dữ liệu từ user-service: bỏ `agent.idSip` (agent 1.0.0 ghi đè), bỏ `agent.activeIntegrator`. Sau login integrate tìm integrator chứa user → account SIP |
+| Integrator | Tenant có nhiều integrator, **1 user ↔ 1 integrator** (`integrator.members[]`, unique multikey `integrator_member`) |
+| Connector | **Document riêng** `kind: connector` trong `<t>_config`; integrator tham chiếu `connectors: [id]`. Connector = **1 ngữ cảnh xác thực** (1 org / 1 bản cài), endpoint có thể nằm trên nhiều host (vd. zoho accounts + zohoapis + desk) |
+| Chống trùng | Trong 1 tenant không có 2 connector giống hệt (host + định dạng endpoint + credential): `v1.fingerprint` = SHA256(host đã thay biến, tập định dạng, HMAC credential gốc), unique partial `connector_fingerprint`; ghi thẳng, `E11000` → 409 / gộp khi migrate (hợp `hosts[]`). Khoá `_m.key` = id ổn định |
+| Account | Nhiều account trong 1 connector = cùng org, khác credential (định danh org: domain / portalId / tenant / host đã thay biến; không có định danh → connector riêng). 1 user ≤ 1 account / connector và ≤ 1 account / kênh (call · sms · ott). `accountPolicy`: `assign` (mặc định) · `roundRobin` · `failover` |
+| `hosts[]` | Whitelist website để **quét HTML tìm số điện thoại → hiện nút gọi/SMS** (click-2-call/sms) trên trang đã khai báo; không dùng để chọn integrator hay tab. `host` cũ của integrator = domain trang nhúng callbox → đưa vào `hosts[]` |
+| Template | Chỉ để **khai báo nhanh** connector + **sửa hàng loạt** khi hãng đổi API; connector luôn chép (`spec.inline`), `spec.from` = nhãn. Template = **cùng định dạng endpoint, không tính host**, chỉ cho brand dùng lại được. endpoint = host + format (`METHOD path?query`) |
+| Không làm template | salesforce (luôn custom), gosu, icanread (sogo), api, dynamics, odoo (addon `/gcall/api` riêng), các template mang tên khách (cashbee688…) |
+| Tên template | bỏ tiền tố `my` (freshworks, sapo, sapogo); giữ getflycrm, vietguys; pages → **pancake**; bitrix + bitrix24 + bitrixselfhost + thuanphong → **bitrix24** (self-hosted) |
+| Trùng tên endpoint (trong template, do gộp nhiều nguồn) | Đối chiếu tài liệu hãng, giữ bản hãng còn hỗ trợ, sửa connector dùng bản kia. Pipedrive v1 (persons/deals/activities) hết hỗ trợ 2026-08-01 → v2; `/persons/find` đã gỡ; zoho desk 2 cặp khác chức năng → đổi tên |
+| Endpoint | thêm `restMethod`, `aliases` (`<nguồn>:<tên cũ>`), `status` (`active` / `eol`), `replacement`, `doc`; endpoint cần chữ ký khai báo `sign` (nhanh md5, mio sha256) |
+| Collection nhà cung cấp (thế hệ 1) | Đối chiếu bằng HMAC (`p3-providers`): trùng → bỏ; khác brandname/số gửi → `config.senders[]` của account; hapikey hubspot → bỏ (ngừng 2022-11-30), giữ `portalId` làm định danh org; mio → custom connector |
+| gcallsce | ⏸ hoãn (endpoint `api.gcalls.co` giữ trong connector, gắn `pending: "gcallsce"`) |
+| Sức khoẻ (`p3-health`) | T1 tài liệu hãng · T2 DNS + HTTPS không credential (kiểm lại từ VN nếu timeout) · T4 dấu vết agent + lịch sử cuộc gọi (backup, chạy local). Không gọi endpoint bằng credential khách (T3 chưa duyệt) |
+| Loại khi chuyển | 8 integrator cũ / 9 connector (`src/migrate/p3_exclude.ts`): thuanphong ×2, bitrix24, nhanh, salesforce ×2 (DNS không còn), odoo `eb64d6`, icanread, iris (timeout cả từ VN). Không bỏ tenant nào (25/26 có cuộc gọi 12 tháng; wdSXuKUYe ngừng từ 2025-07 – **giữ**) |
+| Đã ghi Mongo | `global_config`: template `bitrix24@1.0.0` (16 REST method, dựng tay `src/migrate/templates/`), schema `template@0`, `integrator@0` |
+| ⚠ Việc mở trước P5 | Backup có **69** tổng đài có cuộc gọi, mới chuyển 26 (có tích hợp). ~43 tổng đài còn hoạt động (vd. IdLblN-9n, cqHAFmjCc, dTTpR9iaC…) chưa có agent/role/team trên omnibox |
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
