@@ -166,3 +166,20 @@ Deno.test("P3 integrator: 1 integrator mặc định / tenant, secret mã hoá t
   is((again.verify as Record<string, number>)["integrator: tenant ngoài 26 → bỏ"], 1);
   is((again.verify as Record<string, number>)["tenant không có tích hợp nào"], 1);
 });
+
+Deno.test("P3 template dựng tay: bitrix24 hợp lệ schema, alias theo nguồn, đánh dấu eol", async () => {
+  const target = new MemoryStore();
+  const r = await runMigration(new MemoryStore(), target, mappers.get("curated.template")!, ctx, {
+    dryRun: false,
+    limits,
+  });
+  eq(r.rejected, {});
+  is(r.create, 1);
+  const t = (await target.coll("global_config").findOne({ "_m.key": "bitrix24@1.0.0" }))!;
+  is(t.v1.endpoints.length, 16);
+  const act = t.v1.endpoints.find((e: { name: string }) => e.name === "add_activity");
+  eq([act.status, act.replacement], ["eol", "crm.activity.todo.add"]);
+  ok(t.v1.endpoints.every((e: { url: string }) => e.url.startsWith("{host}/rest/{authPath}/")));
+  const names = t.v1.endpoints.map((e: { name: string }) => e.name);
+  is(new Set(names).size, names.length);
+});

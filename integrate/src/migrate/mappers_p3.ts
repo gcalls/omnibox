@@ -10,6 +10,8 @@ import { GLOBAL } from "../db/naming.ts";
 import { Secrets } from "../crypto.ts";
 import { type Mapped, registerMapper } from "./run.ts";
 import { legacyRef } from "./mappers.ts";
+import { BITRIX24_TEMPLATE } from "./templates/bitrix24.ts";
+import { P3_EXCLUDED_INTEGRATORS } from "./p3_exclude.ts";
 
 const alive = (d: Doc) => d.deleted !== true;
 const s = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
@@ -248,6 +250,7 @@ registerMapper({
 
     // integrator cũ → connector
     const id = String(d._id);
+    if (P3_EXCLUDED_INTEGRATORS[id]) return inc("integrator loại theo p3-health (DNS không còn)"), [];
     const tpl = d.idTemplate ? tplById.get(String(d.idTemplate)) : undefined;
     const tplName = tpl
       ? String(tpl.name)
@@ -367,4 +370,24 @@ registerMapper({
     return out;
   },
   report: () => ({ ...rep }),
+});
+
+// ---------------------------------------------------------------- template theo brand (chốt 2026-12-10)
+// Template dựng tay từ dữ liệu cũ + tài liệu hãng (src/migrate/templates/*). Mapper "third-party-service.template"
+// ở trên (theo tên template cũ) không còn dùng – sẽ bỏ khi viết lại mapper P3 theo quy tắc mới.
+const CURATED = [BITRIX24_TEMPLATE];
+registerMapper({
+  source: "curated.template",
+  collections: () => Promise.resolve([]),
+  map: () => [],
+  finalize: (): Mapped[] =>
+    CURATED.map((t) => ({
+      type: "config",
+      tenant: GLOBAL,
+      kind: "template",
+      key: `${t.name}@${t.version}`,
+      _id: `template-${t.name}@${t.version}`,
+      data: t as unknown as Record<string, unknown>,
+    })),
+  report: () => ({ "template dựng tay": CURATED.length }),
 });
