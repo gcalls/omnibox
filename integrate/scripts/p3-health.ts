@@ -99,6 +99,7 @@ type C = {
   creds: Set<string>;
   t2: string;
   updated: number;
+  ints: Set<string>;
 };
 
 try {
@@ -157,12 +158,14 @@ try {
           creds: new Set(),
           t2: await t2(resolved),
           updated: 0,
+          ints: new Set(),
         });
       }
       const c = conns.get(key)!;
       const f = await formatOf(e);
       if (!c.eps.has(f.fp)) c.eps.set(f.fp, { e, path: f.path });
       for (const k of Object.keys((i.fields ?? {}) as D)) c.creds.add(k);
+      c.ints.add(String(i._id));
       c.updated = Math.max(c.updated, ts(i.updatedAt) ?? ts(i.createdAt) ?? 0);
     }
   }
@@ -201,6 +204,12 @@ try {
         month(c.updated)
       } | ${verdict} |`,
     );
+  }
+  out.push("", "### Integrator cũ của connector ❌ (để loại khi chuyển)", "");
+  for (
+    const c of rows.filter((c) => (liveOf.get(c) ?? 0) === 0 && !(c.t2 === "timeout" || c.t2.includes("TLS")))
+  ) {
+    out.push(`- ${c.tenant} · ${c.brand} · ${c.hostKey} · ${[...c.ints].join(", ")}`);
   }
   out.push("", "Lý do T1: " + ([...reasons].map(([k, v]) => `${k} ×${v}`).join(" · ") || "không có"));
 
