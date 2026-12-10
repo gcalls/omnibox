@@ -24,6 +24,8 @@ export interface Mapper {
   /** danh sách collection nguồn trong DB cũ (có thể nhiều collection theo tổng đài) */
   collections(legacy: Store): Promise<string[]>;
   map(doc: Doc, collection: string): Promise<Mapped[]> | Mapped[];
+  /** nạp dữ liệu tra cứu trước khi map (vd. tập idUser hợp lệ) – gọi cả dry-run lẫn ghi thật */
+  prepare?(db: (name: string) => Store): Promise<void>;
   /** kiểm tra chéo khi --dry-run (vd. khớp với DB cũ khác); `db(name)` mở database cũ bất kỳ */
   verify?(db: (name: string) => Store): Promise<Record<string, unknown>>;
 }
@@ -71,6 +73,7 @@ export async function runMigration(
     byTenant: {},
     archived: 0,
   };
+  if (mapper.prepare && opts.db) await mapper.prepare(opts.db);
   const mappedAll: Mapped[] = [];
   for (const coll of await mapper.collections(legacy)) {
     for (const doc of await legacy.coll(coll).find({})) {

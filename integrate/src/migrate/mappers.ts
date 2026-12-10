@@ -17,10 +17,16 @@ export function legacyV1(doc: Doc, db: string, coll: string, omit: string[] = []
 
 // ---------------------------------------------------------------- P1 · user-service.agent_<cc> → <cc>_config kind agent
 // _id giữ nguyên (= idUser), deleted → _m.isArchived, mọi trường khác giữ nguyên trong v1.
+// Bỏ qua agent "mồ côi" (_id không có trong access-service.user) – chốt 2026-12-10, đã xoá 147 doc khỏi omnibox.
+let validUsers: Set<string> | undefined;
 registerMapper({
   source: "user-service.agent_",
   collections: byPrefix("agent_"),
+  async prepare(db) {
+    validUsers = new Set((await db("access-service").coll("user").find({})).map((u) => String(u._id)));
+  },
   map(doc, coll): Mapped[] {
+    if (validUsers && !validUsers.has(String(doc._id))) return [];
     const tenant = coll.slice("agent_".length);
     return [{
       type: "config",
