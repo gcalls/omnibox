@@ -4,11 +4,22 @@
 //  - Giao dịch (<t>_<timeNumber>): chỉ insert, _id cố định → chạy lại không ghi trùng.
 import { type Doc, DuplicateKeyError, type Store } from "./store.ts";
 import { configColl, PRE_EPOCH, timeNumber, txColl } from "./naming.ts";
+import { bucketOf, payloadKey, schemaOf, validate } from "../schema/registry.ts";
+
+/** nguồn gốc bản ghi DB cũ – chỉ có với dữ liệu chuyển sang, doc mới = null (khoá luôn có – §10.2) */
+export interface LegacyRef {
+  db: string;
+  collection: string;
+  _id: string;
+}
 
 export interface Origin {
   by: "migration" | "api" | "job" | "seed";
   service: "integrate";
   commit: string;
+  /** api đã tạo doc (vd. "migration:user-service.agent_", "mongodb:agentUpsert") */
+  api: string;
+  legacy: LegacyRef | null;
 }
 
 export interface Meta {
@@ -22,6 +33,10 @@ export interface Meta {
   createdAt: number;
   updatedAt: number;
   ver: string[];
+  /** semver schema của kind lúc ghi (§10.7) */
+  schema: string;
+  /** 0–1023, không đổi – shard key L2 / chia việc song song (§10.8) */
+  bucket: number;
 }
 
 export interface HistoryEntry {
@@ -80,14 +95,28 @@ export async function upsertByKey(
   kind: string,
   key: string,
   data: Record<string, unknown>,
-  opts: { _id?: string; ver?: string; archived?: boolean } = {},
+  opts: {
+    _id?: string;
+    archived?: boolean;
+    createdAt?: number;
+    /** nguồn DB cũ (chỉ migration) */
+    legacy?: LegacyRef | null;
+    /** true: payload = data (bỏ trường cũ không còn trong data) – dùng cho migration; false: chỉ đặt trường nêu ra */
+    replace?: boolean;
+  } = {},
 ): Promise<WriteResult> {
-  const ver = opts.ver ?? "v1";
+  const sch = schemaOf(kind);
+  const ver = payloadKey(sch);
+  const bucket = bucketOf(tenant, kind, key);
   const c = store.coll(coll);
   const now = (ctx.now ?? Date.now)();
   for (let attempt = 0; attempt < 5; attempt++) {
     const cur = (await c.findOne({ "_m.kind": kind, "_m.key": key })) as Envelope | null;
     if (!cur) {
+      const errs = validate(data, sch.jsonSchema, ver);
+      if (errs.length) {
+        throw new Error(`${kind}/${key} sai schema ${sch.version}: ${errs.slice(0, 5).join("; ")}`);
+      }
       if (coll.endsWith("_config")) await store.ensureConfigIndexes(coll);
       const doc: Envelope = {
         _id: opts._id ?? crypto.randomUUID(),
@@ -96,12 +125,20 @@ export async function upsertByKey(
           tenant,
           key,
           env: ctx.env,
-          origin: { by: ctx.origin, service: "integrate", commit: ctx.commit },
+          origin: {
+            by: ctx.origin,
+            service: "integrate",
+            commit: ctx.commit,
+            api: ctx.api,
+            legacy: opts.legacy ?? null,
+          },
           isArchived: opts.archived ?? false,
           rev: 1,
-          createdAt: now,
+          createdAt: opts.createdAt ?? now,
           updatedAt: now,
           ver: [ver],
+          schema: sch.version,
+          bucket,
         },
         [ver]: data,
         _h: [entry(ctx, "create", now)],
@@ -115,9 +152,30 @@ export async function upsertByKey(
       }
     }
     const prev = (cur[ver] ?? {}) as Record<string, unknown>;
-    const changed = Object.keys(data).filter((k) => !same(prev[k], data[k]));
+    const keys = opts.replace
+      ? [...new Set([...Object.keys(prev), ...Object.keys(data)])]
+      : Object.keys(data);
+    const changed = keys.filter((k) => !same(prev[k], data[k]));
     const archiveChange = opts.archived !== undefined && opts.archived !== cur._m.isArchived;
-    if (!changed.length && !archiveChange) return { op: "noop", doc: cur };
+    // nâng meta (schema/bucket/createdAt) cho doc cũ – PATCH, không đổi payload
+    const metaChanged: string[] = [];
+    if (cur._m.schema !== sch.version) metaChanged.push("_m.schema");
+    if (cur._m.bucket !== bucket) metaChanged.push("_m.bucket");
+    if (opts.createdAt !== undefined && cur._m.createdAt !== opts.createdAt) metaChanged.push("_m.createdAt");
+    if (cur._m.origin.api === undefined) metaChanged.push("_m.origin.api");
+    if (
+      opts.legacy !== undefined
+        ? !same(cur._m.origin.legacy, opts.legacy)
+        : cur._m.origin.legacy === undefined
+    ) {
+      metaChanged.push("_m.origin.legacy");
+    }
+    if (!changed.length && !archiveChange && !metaChanged.length) return { op: "noop", doc: cur };
+    const merged = opts.replace ? { ...data } : { ...prev, ...data };
+    const errs = validate(merged, sch.jsonSchema, ver);
+    if (errs.length) {
+      throw new Error(`${kind}/${key} sai schema ${sch.version}: ${errs.slice(0, 5).join("; ")}`);
+    }
     const op: HistoryEntry["op"] = archiveChange ? (opts.archived ? "archive" : "restore") : "update";
     const next: Envelope = {
       ...cur,
@@ -126,10 +184,18 @@ export async function upsertByKey(
         isArchived: opts.archived ?? cur._m.isArchived,
         rev: cur._m.rev + 1,
         updatedAt: now,
+        createdAt: opts.createdAt ?? cur._m.createdAt,
+        origin: {
+          ...cur._m.origin,
+          api: cur._m.origin.api ?? ctx.api,
+          legacy: opts.legacy !== undefined ? opts.legacy : cur._m.origin.legacy ?? null,
+        },
         ver: cur._m.ver.includes(ver) ? cur._m.ver : [...cur._m.ver, ver],
+        schema: sch.version,
+        bucket,
       },
-      [ver]: { ...prev, ...data },
-      _h: trimHistory([...cur._h, entry(ctx, op, now, changed)], ctx.historyMax),
+      [ver]: merged,
+      _h: trimHistory([...cur._h, entry(ctx, op, now, [...changed, ...metaChanged])], ctx.historyMax),
     };
     if (await c.replaceOne({ _id: cur._id, "_m.rev": cur._m.rev }, next)) return { op: "update", doc: next };
   }
@@ -162,6 +228,7 @@ export interface TxInput {
   _id: string; // cố định (callId, id log…) → idempotent
   at: number; // ms – thời điểm phát sinh
   data: Record<string, unknown>;
+  legacy?: LegacyRef | null;
 }
 
 export interface TxLimits {
@@ -236,16 +303,25 @@ export async function appendTx(
         tenant,
         key: it._id,
         env: ctx.env,
-        origin: { by: ctx.origin, service: "integrate", commit: ctx.commit },
+        origin: {
+          by: ctx.origin,
+          service: "integrate",
+          commit: ctx.commit,
+          api: ctx.api,
+          legacy: it.legacy ?? null,
+        },
         isArchived: false,
         rev: 1,
         createdAt: it.at,
         updatedAt: now,
-        ver: ["v1"],
+        ver: [payloadKey(schemaOf(kind))],
+        schema: schemaOf(kind).version,
+        bucket: bucketOf(tenant, kind, it._id),
       },
       v1: it.data,
       _h: [entry(ctx, "insert", now)],
     }));
+    await store.ensureTxIndexes(name);
     const n = await store.coll(name).insertMany(docs);
     inserted += n;
     const prev = ((await store.coll(cfg).findOne({ "_m.kind": "txCollection", "_m.key": name }))?.v1 ??

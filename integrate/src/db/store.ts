@@ -29,6 +29,8 @@ export interface Store {
   listCollections(): Promise<string[]>;
   /** index cho collection cấu hình: unique (_m.kind, _m.key) + email user duy nhất khi chưa archive */
   ensureConfigIndexes(name: string): Promise<void>;
+  /** index cho collection giao dịch <t>_<timeNumber> */
+  ensureTxIndexes(name: string): Promise<void>;
 }
 
 export function getPath(doc: Doc, path: string): unknown {
@@ -120,6 +122,9 @@ export class MemoryStore implements Store {
     return Promise.resolve([...this.data.keys()].filter((k) => this.data.get(k)!.size > 0).sort());
   }
   ensureConfigIndexes() {
+    return Promise.resolve();
+  }
+  ensureTxIndexes() {
     return Promise.resolve();
   }
 }

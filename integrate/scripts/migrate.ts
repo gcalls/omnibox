@@ -57,7 +57,18 @@ try {
       db: (name) => new MongoStore(client.db(name)),
     },
   );
-  console.log(JSON.stringify({ dryRun: args["dry-run"], ...stats }, null, 2));
+  // cổng chất lượng (§10.9): chỉ in số lượng theo lý do; danh sách id bị loại → artifact riêng
+  const { rejectedList, ...summary } = stats;
+  if (rejectedList.length) {
+    await Deno.mkdir("/tmp/private", { recursive: true });
+    await Deno.writeTextFile(
+      `/tmp/private/rejected-${args.source}.json`,
+      JSON.stringify(rejectedList, null, 2),
+    );
+  }
+  console.log(
+    JSON.stringify({ dryRun: args["dry-run"], ...summary, rejectedTotal: rejectedList.length }, null, 2),
+  );
 } finally {
   await client.close();
 }

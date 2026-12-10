@@ -3,7 +3,8 @@
 // --dry-run: chỉ đọc + ánh xạ + đếm, không ghi.
 import type { Doc, Store } from "../db/store.ts";
 import { configColl } from "../db/naming.ts";
-import { appendTx, upsertByKey, type WriteCtx } from "../db/envelope.ts";
+import { appendTx, type LegacyRef, type TxInput, upsertByKey, type WriteCtx } from "../db/envelope.ts";
+import { payloadKey, schemaOf, validate } from "../schema/registry.ts";
 
 /** Một bản ghi cũ ánh xạ thành 0..n thực thể đích */
 export type Mapped =
@@ -15,8 +16,28 @@ export type Mapped =
     _id: string;
     data: Record<string, unknown>;
     archived?: boolean;
+    /** ms – thời điểm tạo gốc (② chốt 2026-12-10: _m.createdAt lấy theo dữ liệu gốc) */
+    createdAt?: number;
+    legacy?: LegacyRef;
   }
-  | { type: "tx"; tenant: string; kind: string; _id: string; at: number; data: Record<string, unknown> };
+  | {
+    type: "tx";
+    tenant: string;
+    kind: string;
+    _id: string;
+    at: number;
+    data: Record<string, unknown>;
+    legacy?: LegacyRef;
+  };
+
+/** doc bị loại ở cổng chất lượng (§10.9) – không ghi, chỉ báo cáo (không có giá trị dữ liệu) */
+export interface Rejected {
+  tenant: string;
+  kind: string;
+  _id: string;
+  legacy?: LegacyRef;
+  reasons: string[];
+}
 
 export interface Mapper {
   /** tên nguồn, vd. "user-service.agent_<cc>" */
@@ -24,6 +45,8 @@ export interface Mapper {
   /** danh sách collection nguồn trong DB cũ (có thể nhiều collection theo tổng đài) */
   collections(legacy: Store): Promise<string[]>;
   map(doc: Doc, collection: string): Promise<Mapped[]> | Mapped[];
+  /** nạp dữ liệu tra cứu trước khi map (vd. tập idUser hợp lệ) – gọi cả dry-run lẫn ghi thật */
+  prepare?(db: (name: string) => Store): Promise<void>;
   /** kiểm tra chéo khi --dry-run (vd. khớp với DB cũ khác); `db(name)` mở database cũ bất kỳ */
   verify?(db: (name: string) => Store): Promise<Record<string, unknown>>;
 }
@@ -39,6 +62,9 @@ export interface MigrateStats {
   checksum: string;
   byTenant: Record<string, number>;
   archived: number;
+  /** số doc bị loại theo lý do (đã bỏ phần chỉ số mảng) */
+  rejected: Record<string, number>;
+  rejectedList: Rejected[];
   verify?: Record<string, unknown>;
 }
 
@@ -70,14 +96,30 @@ export async function runMigration(
     checksum: "",
     byTenant: {},
     archived: 0,
+    rejected: {},
+    rejectedList: [],
   };
+  if (mapper.prepare && opts.db) await mapper.prepare(opts.db);
   const mappedAll: Mapped[] = [];
   for (const coll of await mapper.collections(legacy)) {
     for (const doc of await legacy.coll(coll).find({})) {
       st.read++;
       const out = (await mapper.map(doc, coll)).filter((m) => !opts.tenant || m.tenant === opts.tenant);
       if (!out.length) st.skipped++;
-      mappedAll.push(...out);
+      for (const m of out) {
+        // cổng chất lượng: payload phải đúng schema của kind (§10.9) – sai thì loại, không làm hỏng cả lượt
+        const reasons = validate(m.data, schemaOf(m.kind).jsonSchema, payloadKey(schemaOf(m.kind)));
+        if (m.type === "tx" && !(Number.isFinite(m.at) && m.at > 0)) {
+          reasons.push("at: thời điểm không hợp lệ");
+        }
+        if (reasons.length) {
+          st.rejectedList.push({ tenant: m.tenant, kind: m.kind, _id: m._id, legacy: m.legacy, reasons });
+          for (const r of reasons) {
+            const k = `${m.kind}: ${r.replace(/\[\d+\]/g, "[]")}`;
+            st.rejected[k] = (st.rejected[k] ?? 0) + 1;
+          }
+        } else mappedAll.push(m);
+      }
     }
   }
   // checksum ổn định: sắp theo (tenant, kind, _id) rồi băm – so được giữa các lần chạy
@@ -94,19 +136,22 @@ export async function runMigration(
 
   const tx = new Map<
     string,
-    { tenant: string; kind: string; items: { _id: string; at: number; data: Record<string, unknown> }[] }
+    { tenant: string; kind: string; items: TxInput[] }
   >();
   for (const m of mappedAll) {
     if (m.type === "config") {
       const r = await upsertByKey(target, ctx, configColl(m.tenant), m.tenant, m.kind, m.key, m.data, {
         _id: m._id,
         archived: m.archived,
+        createdAt: m.createdAt,
+        legacy: m.legacy ?? null,
+        replace: true,
       });
       st[r.op]++;
     } else {
       const k = `${m.tenant}|${m.kind}`;
       if (!tx.has(k)) tx.set(k, { tenant: m.tenant, kind: m.kind, items: [] });
-      tx.get(k)!.items.push({ _id: m._id, at: m.at, data: m.data });
+      tx.get(k)!.items.push({ _id: m._id, at: m.at, data: m.data, legacy: m.legacy ?? null });
     }
   }
   for (const { tenant, kind, items } of tx.values()) {
@@ -124,6 +169,7 @@ export async function runMigration(
       noop: st.noop,
       txInserted: st.txInserted,
       checksum: st.checksum,
+      rejected: st.rejected,
       commit: ctx.commit,
     });
   }
