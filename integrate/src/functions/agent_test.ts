@@ -57,7 +57,7 @@ Deno.test("mapper agent_: tenant có _ và @, deleted → archive, verify với 
   const a = (await target.coll("t0_tzZm7F_config").findOne({ "_m.key": "u1" }))!;
   is(a._id, "u1");
   is(a._m.tenant, "t0_tzZm7F");
-  is(a.v1.idSip, "s1");
+  is(a.v1.idSip, undefined); // §10.12: SIP thuộc integrator
   is(a.v1.deleted, undefined);
   is(a.v1.legacy, undefined);
   eq(a._m.origin.legacy, { db: "user-service", collection: "agent_t0_tzZm7F", _id: "u1" });
@@ -110,7 +110,7 @@ Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi b�
     teams: 1,
   });
   const dir = proj.docs.get(`${t}_config/directory`) as Record<string, unknown>;
-  eq(dir.agents, [{ idAgent: "u1", role: "r1", idTeam: "tm", idSip: null, isLeader: false }]);
+  eq(dir.agents, [{ idAgent: "u1", role: "r1", idTeam: "tm", isLeader: false }]);
   eq(dir.roles, [{ idRole: "r1", name: "Admin", roleLevel: "admin" }]);
   eq(dir.teams, [{ idTeam: "tm", name: "Sales", leaders: ["u1"] }]);
   eq((await (await app.request(`${base}/roleGet?idRole=r1`)).json()).result, {

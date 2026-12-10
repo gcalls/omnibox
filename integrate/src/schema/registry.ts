@@ -39,7 +39,6 @@ export const SCHEMAS: Record<string, KindSchema> = {
         _v: str,
         role: str,
         accessPermission: { type: "array", items: str },
-        idSip: { type: ["string", "null"] },
         idTeam: { type: ["string", "null"] },
         isActive: bool,
         isLeader: bool,
@@ -51,7 +50,12 @@ export const SCHEMAS: Record<string, KindSchema> = {
       required: ["role"],
       additionalProperties: false,
     },
-    changelog: [{ version: "1.0.0", date: "2026-12-10", note: "từ user-service.agent_<cc>" }],
+    changelog: [{
+      version: "1.0.0",
+      date: "2026-12-10",
+      note:
+        "từ user-service.agent_<cc>; bỏ idSip (SIP là credential của integrator – §10.12), ghi đè trước P5",
+    }],
   },
   role: {
     kind: "role",

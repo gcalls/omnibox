@@ -42,7 +42,6 @@ export async function projectDirectory(p: Projector, store: Store, tenant: strin
       idAgent: d._id,
       role: v.role ?? null,
       idTeam: v.idTeam ?? null,
-      idSip: v.idSip ?? null,
       isLeader: v.isLeader ?? false,
     };
   });

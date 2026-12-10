@@ -23,6 +23,7 @@ export const legacyRef = (doc: Doc, db: string, coll: string) => ({
 
 // ---------------------------------------------------------------- P1 · user-service.agent_<cc> → <cc>_config kind agent
 // _id giữ nguyên (= idUser), deleted → _m.isArchived, mọi trường khác giữ nguyên trong v1.
+// Bỏ idSip: SIP account là credential của integrator, lấy qua integrator sau khi login (§10.12, chốt 2026-12-10).
 // Bỏ qua agent "mồ côi" (_id không có trong access-service.user) – chốt 2026-12-10, đã xoá 147 doc khỏi omnibox.
 let validUsers: Set<string> | undefined;
 registerMapper({
@@ -40,7 +41,7 @@ registerMapper({
       kind: "agent",
       key: String(doc._id),
       _id: String(doc._id),
-      data: legacyV1(doc, ["deleted"]),
+      data: legacyV1(doc, ["deleted", "idSip"]),
       legacy: legacyRef(doc, "user-service", coll),
       archived: doc.deleted === true,
       createdAt: typeof doc.createdAt === "number" ? doc.createdAt : undefined,
