@@ -15,6 +15,12 @@ import { P3_EXCLUDED_INTEGRATORS } from "./p3_exclude.ts";
 
 const alive = (d: Doc) => d.deleted !== true;
 const s = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+/** trường tự do có thể chứa token (vd. description ghi "pat-na1-…") → che trước khi dùng làm nhãn */
+const redact = (v: string | null) =>
+  v === null
+    ? null
+    : v.replace(/pat-[A-Za-z0-9-]+/gi, "‹che›").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 ‹che›")
+      .replace(/\b[A-Za-z0-9_\-+/=]{24,}\b/g, "‹che›");
 const ms = (v: unknown) =>
   typeof v === "number" ? v : typeof v === "string" && !isNaN(Date.parse(v)) ? Date.parse(v) : undefined;
 
@@ -304,7 +310,7 @@ registerMapper({
     } = info;
     b.connectors.push({
       id,
-      label: s(d.description) ?? tplName ?? group,
+      label: redact(s(d.description)) ?? tplName ?? group,
       spec,
       config: s(d.host) ? { host: d.host } : {},
       accounts: [{ id: "default", label: null, config, credentials, users: ["*"] }],
@@ -321,7 +327,7 @@ registerMapper({
     ];
     if (d.iframe || Array.isArray(dataFunction) || actions.length) {
       b.tabs.push({
-        label: s(d.description) ?? tplName ?? group,
+        label: redact(s(d.description)) ?? tplName ?? group,
         uses: [id],
         script: null,
         layout: d.iframe ?? null,

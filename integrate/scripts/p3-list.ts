@@ -5,7 +5,7 @@
 // Chỉ in tên, số đếm, host mẫu, hash – không in giá trị bí mật hay host đã thay biến.
 //   deno run -A --env-file=.env scripts/p3-list.ts
 import { MongoClient } from "mongodb";
-import { alive, brandOf, type D, formatOf, h, NON_SECRET, splitUrl } from "./p3_lib.ts";
+import { alive, brandOf, type D, formatOf, h, NON_SECRET, redact, splitUrl } from "./p3_lib.ts";
 import { P3_EXCLUDED_INTEGRATORS } from "../src/migrate/p3_exclude.ts";
 
 const client = new MongoClient(Deno.env.get("MONGO_SRV")!, { appName: "integrate-p3-list" });
@@ -126,7 +126,7 @@ try {
     }
     conns.push({
       tenant: t,
-      label: String(i.description ?? "").trim() || oldName,
+      label: redact(String(i.description ?? "").trim()) || oldName,
       template,
       hosts,
       fps,
