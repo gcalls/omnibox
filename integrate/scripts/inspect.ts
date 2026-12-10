@@ -19,8 +19,7 @@ const { values: a } = parseArgs({
   },
 });
 if (!a.db) throw new Error("--db bắt buộc");
-const SENSITIVE =
-  /pass|pwd|secret|token|key|email|mail|phone|name|address|note|content|url|uri|ip|avatar|cookie|session/i;
+import { SECRET_VALUE, SENSITIVE, SENSITIVE_BRANCH } from "./inspect_rules.ts";
 const MAX_ENUM = 12;
 
 type Stat = { n: number; types: Map<string, number>; values: Map<string, number>; tooMany: boolean };
@@ -46,11 +45,14 @@ function walk(o: Record<string, unknown>, prefix: string, depth: number) {
     s.n++;
     const t = typeOf(v);
     s.types.set(t, (s.types.get(t) ?? 0) + 1);
-    if (!s.tooMany && !SENSITIVE.test(k) && ["string", "number", "boolean", "null"].includes(t)) {
+    const hidden = SENSITIVE.test(k) || SENSITIVE_BRANCH.test(p) ||
+      (t === "string" && SECRET_VALUE.test(String(v)));
+    if (hidden) s.tooMany = true;
+    if (!s.tooMany && !hidden && ["string", "number", "boolean", "null"].includes(t)) {
       const key = JSON.stringify(v);
       s.values.set(key, (s.values.get(key) ?? 0) + 1);
       if (s.values.size > MAX_ENUM) s.tooMany = true;
-    } else if (!["string", "number", "boolean", "null"].includes(t) || SENSITIVE.test(k)) s.tooMany = true;
+    } else if (!["string", "number", "boolean", "null"].includes(t) || hidden) s.tooMany = true;
     if (t === "object" && depth < 3) walk(v as Record<string, unknown>, p, depth + 1);
     if (t === "array" && (v as unknown[]).length && typeOf((v as unknown[])[0]) === "object" && depth < 3) {
       walk((v as Record<string, unknown>[])[0], `${p}[]`, depth + 1);
