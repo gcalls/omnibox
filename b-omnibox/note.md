@@ -675,6 +675,40 @@ Thứ tự tính năng (khi tới giai đoạn AI): ⑥ gợi ý ánh xạ trư�
 | Template / endpoint (P3): giữ `name`, mô tả, tên tham số dạng chữ rõ ràng | P3 |
 | Giao dịch cuộc gọi: chừa trường tuỳ chọn `v1.recordingRef`, `v1.transcriptRef`, `v1.lang` (MINOR khi thêm) | schema `call` (P4/P5) |
 
+### 10.12 Hệ thống tích hợp – in-app marketplace (chốt 2026-12-10, P3)
+
+Thứ tự làm: **khác (connector dữ liệu, iframe, hooks) → sms → call** (clickToCall nằm trong call).
+
+```
+Tenant ─┬─ integrator A ◀── user 1, user 2     (1 user kích hoạt đúng 1 integrator: agent.activeIntegrator)
+        └─ integrator B ◀── user 3
+             ├─ connectors[]  mỗi bên thứ ba: template (hoặc inline) + accounts[] (xác thực riêng)
+             │    └─ accounts[]: {config, 🔒 credentials, users[]}  – 1 user ≤ 1 account / connector
+             ├─ iframe.tabs[] {label, uses[connector], script}  – script chỉ gọi endpoint của connector trong `uses`
+             ├─ hooks[] callStarted | callEnded | smsSent  ·  callerName
+             └─ nút trên keypad suy từ connector: template.provides ∋ call → nút gọi, ∋ sms → nút SMS, ∋ ott → nút OTT
+```
+
+- **Không ghi loại tích hợp** (distributor/supplier, CRM/SMS) vào document: suy ra từ `provides` và endpoint `op`
+  (`read | write | auth`). Template = mẫu **một bên thứ ba** (auth + endpoints + script tab mặc định), có semver và
+  `market` (publisher, visibility public/unlisted/private + tenants, status draft/review/published/deprecated). Không bỏ
+  template/nhà cung cấp nào (bravo, gapone, esms, nhanhv2, hubspot, nhanh, vietguy, sapo, mio, nexmo, fpt → template/connector).
+- **Bỏ collection `endpoint`**: endpoint nằm trong template (connector tham chiếu `template@^x`, sửa riêng qua
+  `overrides`) hoặc `spec.inline` (integrator không dùng lại được template: Salesforce tuỳ biến, bitrix24…).
+- **Tham số xác thực** có `secret` và `exposure`: `client` (được xuống trình duyệt, vd. mật khẩu SIP) / `server`
+  (chỉ dùng qua relay `integrate`). Endpoint `transport: relay | direct`.
+- **customer-service** (lịch sử, tên danh bạ) = connector first-party `omnibox-contacts`, hiển thị trong tab iframe.
+- **Bundle**: mỗi user 1 file `.js` – `/{idTenant}/{idUser}/bundle@{sha256}.js` (Firebase Storage bucket mặc định,
+  rules theo `auth.tenant` + `auth.uid`), gồm script tab của integrator đang kích hoạt + mã tuỳ biến cũ (commit `ce995ec`
+  `f-callbox/src/customCallbox`, `customCrmFunction`) + file tích hợp đang nằm ở static.gcalls.co / build cùng
+  mobile.gcalls.co, callbox.gcalls.co, shell-extension, shell-mobile, m-integrate-service. Không build cùng call/integrate.
+- **Giảm chi phí**: Firestore 1 doc nhỏ / user `{idTenant}_sync/{idUser}` = `{integrator, bundleSha, secretsRev}` (không
+  secret, 1 listener); tải bundle khi `bundleSha` đổi; secret (`exposure: client`, chỉ account của user) lấy từ Mongo
+  qua Cloud Run `/{idTenant}/{idUser}/{apiKey}/integrator/secrets` khi `secretsRev` đổi, lưu IndexedDB. Không dùng Redis.
+- **Chuyển dữ liệu cũ**: mỗi tenant 1 integrator "mặc định" gộp mọi integrator cũ (mỗi integrator cũ → 1 connector),
+  mọi agent kích hoạt integrator đó; `sipAccount_` → `accounts[]` của connector SIP (`users` từ `agent.idSip`);
+  `info.dataFunction` → tab script, `logFunction/preLogFunction` → hooks, `setName` → `callerName`.
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
