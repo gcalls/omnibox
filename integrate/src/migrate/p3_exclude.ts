@@ -11,3 +11,9 @@ export const P3_EXCLUDED_INTEGRATORS: Record<string, string> = {
   "621a53cc6f89c6925194396c": "r1Tlh85p@ · icanread (api-vn.icanread.asia) – timeout cả từ VN",
   "625a4b6952b0a47a372f8519": "r1Tlh85p@ · iris {domain} – timeout cả từ VN",
 };
+
+// Bản ghi collection nhà cung cấp (thế hệ 1) bị loại – khoá "<collection>:<idCallcenter>" (mỗi cặp chỉ có 1 doc).
+export const P3_EXCLUDED_PROVIDERS: Record<string, string> = {
+  "sapo:r1Tlh85p@": "store Becksport – khác hẳn 3 connector sapo, bỏ (chốt 2026-12-10)",
+  "nhanh:r1Tlh85p@": "trùng integrator nhanh đã loại (graph.nhanh.vn không còn)",
+};

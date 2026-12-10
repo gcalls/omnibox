@@ -6,7 +6,7 @@
 //   deno run -A --env-file=.env scripts/p3-list.ts
 import { MongoClient } from "mongodb";
 import { alive, brandOf, type D, formatOf, h, NON_SECRET, redact, splitUrl } from "./p3_lib.ts";
-import { P3_EXCLUDED_INTEGRATORS } from "../src/migrate/p3_exclude.ts";
+import { P3_EXCLUDED_INTEGRATORS, P3_EXCLUDED_PROVIDERS } from "../src/migrate/p3_exclude.ts";
 
 const client = new MongoClient(Deno.env.get("MONGO_SRV")!, { appName: "integrate-p3-list" });
 const INVIS = /[​-‍﻿]/g;
@@ -173,7 +173,8 @@ try {
       const t = String(d.idCallcenter ?? "");
       const target = conns.find((c) => c.tenant === t && PROV[coll].test(c.template.replace(/[()]/g, "")));
       let act: string;
-      if (coll === "hubspot") act = "bỏ hapikey (ngừng 2022-11-30); portalId → định danh org";
+      if (P3_EXCLUDED_PROVIDERS[`${coll}:${t}`]) act = `bỏ – ${P3_EXCLUDED_PROVIDERS[`${coll}:${t}`]}`;
+      else if (coll === "hubspot") act = "bỏ hapikey (ngừng 2022-11-30); portalId → định danh org";
       else if (coll === "mio") {
         conns.push({
           tenant: t,

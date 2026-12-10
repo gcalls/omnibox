@@ -11,7 +11,7 @@ import { Secrets } from "../crypto.ts";
 import { type Mapped, registerMapper } from "./run.ts";
 import { legacyRef } from "./mappers.ts";
 import { BITRIX24_TEMPLATE } from "./templates/bitrix24.ts";
-import { P3_EXCLUDED_INTEGRATORS } from "./p3_exclude.ts";
+import { P3_EXCLUDED_INTEGRATORS, P3_EXCLUDED_PROVIDERS } from "./p3_exclude.ts";
 
 const alive = (d: Doc) => d.deleted !== true;
 const s = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
@@ -236,6 +236,9 @@ registerMapper({
     const c = ms(d.createdAt);
     if (c !== undefined) b.createdAt = Math.min(b.createdAt ?? c, c);
 
+    if (coll !== "integrator" && P3_EXCLUDED_PROVIDERS[`${coll}:${t}`]) {
+      return inc(`${coll}: loại theo p3_exclude`), [];
+    }
     if (coll !== "integrator") {
       // collection nhà cung cấp: engine nằm trong m-integrate-service (lib/<coll>.js) → spec.inline + engine
       const id = `${coll}:${d._id}`;
