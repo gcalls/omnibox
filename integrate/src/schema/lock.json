@@ -10,5 +10,7 @@
   "callcenter@0.1.0": "82ef96cebaf5fbe1",
   "user@0.1.0": "82ef96cebaf5fbe1",
   "call@0.1.0": "82ef96cebaf5fbe1",
-  "agentLog@0.1.0": "82ef96cebaf5fbe1"
+  "agentLog@0.1.0": "82ef96cebaf5fbe1",
+  "template@0.1.0": "91dad394dd264c6d",
+  "integrator@0.1.0": "56b74f7c03705448"
 }

@@ -30,6 +30,32 @@ export class Secrets {
     return `${PREFIX}${b64(iv)}:${b64(ct)}`;
   }
 
+  /**
+   * Mã hoá tất định cho migration: IV = HMAC-SHA256(key, context|plain)[0..12] → chạy lại ra cùng ciphertext
+   * (checksum ổn định, upsert noop). Chỉ lộ "hai giá trị giống nhau" trong cùng context – chấp nhận cho dữ liệu chuyển.
+   */
+  async encryptDet(plain: string, context: string): Promise<string> {
+    if (Secrets.isEncrypted(plain)) return plain;
+    this.mac ??= crypto.subtle.importKey(
+      "raw",
+      unb64(this.rawKey),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      [
+        "sign",
+      ],
+    );
+    await this.k();
+    const iv = new Uint8Array(
+      await crypto.subtle.sign("HMAC", await this.mac, new TextEncoder().encode(`${context}|${plain}`)),
+    ).slice(0, 12);
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await this.k(), new TextEncoder().encode(plain)),
+    );
+    return `${PREFIX}${b64(iv)}:${b64(ct)}`;
+  }
+  private mac?: Promise<CryptoKey>;
+
   async decrypt(value: string): Promise<string> {
     if (!Secrets.isEncrypted(value)) return value;
     const [iv, ct] = value.slice(PREFIX.length).split(":");

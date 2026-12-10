@@ -10,6 +10,7 @@ import { MongoStore } from "../src/db/mongo_store.ts";
 import { loadConfig } from "../src/config.ts";
 import { mappers, runMigration } from "../src/migrate/run.ts";
 import "../src/migrate/mappers.ts";
+import "../src/migrate/mappers_p3.ts";
 
 const { values: args } = parseArgs({
   args: Deno.args,

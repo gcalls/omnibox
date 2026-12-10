@@ -47,6 +47,13 @@ export interface Mapper {
   map(doc: Doc, collection: string): Promise<Mapped[]> | Mapped[];
   /** nạp dữ liệu tra cứu trước khi map (vd. tập idUser hợp lệ) – gọi cả dry-run lẫn ghi thật */
   prepare?(db: (name: string) => Store): Promise<void>;
+  /**
+   * mapper gộp nhiều doc cũ thành một doc đích (vd. integrator "mặc định" mỗi tenant – §10.12):
+   * map() chỉ gom, trả []; finalize() trả kết quả sau khi đọc hết (doc đã gom không tính là bỏ qua)
+   */
+  finalize?(): Promise<Mapped[]> | Mapped[];
+  /** thống kê riêng của mapper (chỉ số đếm, không giá trị) – đưa vào verify khi dry-run */
+  report?(): Record<string, unknown>;
   /** kiểm tra chéo khi --dry-run (vd. khớp với DB cũ khác); `db(name)` mở database cũ bất kỳ */
   verify?(db: (name: string) => Store): Promise<Record<string, unknown>>;
 }
@@ -101,27 +108,32 @@ export async function runMigration(
   };
   if (mapper.prepare && opts.db) await mapper.prepare(opts.db);
   const mappedAll: Mapped[] = [];
+  // cổng chất lượng: payload phải đúng schema của kind (§10.9) – sai thì loại, không làm hỏng cả lượt
+  const gate = (out: Mapped[]) => {
+    for (const m of out.filter((m) => !opts.tenant || m.tenant === opts.tenant)) {
+      const reasons = validate(m.data, schemaOf(m.kind).jsonSchema, payloadKey(schemaOf(m.kind)));
+      if (m.type === "tx" && !(Number.isFinite(m.at) && m.at > 0)) {
+        reasons.push("at: thời điểm không hợp lệ");
+      }
+      if (reasons.length) {
+        st.rejectedList.push({ tenant: m.tenant, kind: m.kind, _id: m._id, legacy: m.legacy, reasons });
+        for (const r of reasons) {
+          const k = `${m.kind}: ${r.replace(/\[\d+\]/g, "[]")}`;
+          st.rejected[k] = (st.rejected[k] ?? 0) + 1;
+        }
+      } else mappedAll.push(m);
+    }
+  };
   for (const coll of await mapper.collections(legacy)) {
     for (const doc of await legacy.coll(coll).find({})) {
       st.read++;
-      const out = (await mapper.map(doc, coll)).filter((m) => !opts.tenant || m.tenant === opts.tenant);
-      if (!out.length) st.skipped++;
-      for (const m of out) {
-        // cổng chất lượng: payload phải đúng schema của kind (§10.9) – sai thì loại, không làm hỏng cả lượt
-        const reasons = validate(m.data, schemaOf(m.kind).jsonSchema, payloadKey(schemaOf(m.kind)));
-        if (m.type === "tx" && !(Number.isFinite(m.at) && m.at > 0)) {
-          reasons.push("at: thời điểm không hợp lệ");
-        }
-        if (reasons.length) {
-          st.rejectedList.push({ tenant: m.tenant, kind: m.kind, _id: m._id, legacy: m.legacy, reasons });
-          for (const r of reasons) {
-            const k = `${m.kind}: ${r.replace(/\[\d+\]/g, "[]")}`;
-            st.rejected[k] = (st.rejected[k] ?? 0) + 1;
-          }
-        } else mappedAll.push(m);
-      }
+      const out = await mapper.map(doc, coll);
+      if (!out.length && !mapper.finalize) st.skipped++;
+      gate(out);
     }
   }
+  if (mapper.finalize) gate(await mapper.finalize());
+  if (mapper.report) st.verify = { ...mapper.report() };
   // checksum ổn định: sắp theo (tenant, kind, _id) rồi băm – so được giữa các lần chạy
   mappedAll.sort((a, b) => `${a.tenant}|${a.kind}|${a._id}`.localeCompare(`${b.tenant}|${b.kind}|${b._id}`));
   st.checksum = await sha256(JSON.stringify(mappedAll));
@@ -130,7 +142,7 @@ export async function runMigration(
     if (m.type === "config" && m.archived) st.archived++;
   }
   if (opts.dryRun) {
-    if (mapper.verify && opts.db) st.verify = await mapper.verify(opts.db);
+    if (mapper.verify && opts.db) st.verify = { ...st.verify, ...await mapper.verify(opts.db) };
     return st;
   }
 

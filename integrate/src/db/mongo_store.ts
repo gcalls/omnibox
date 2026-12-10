@@ -104,6 +104,16 @@ export class MongoStore implements Store {
     });
     // tra agent theo team (§10.4 P1). SIP không còn ở agent (§10.12) → bỏ index agent_idSip cũ
     await c.dropIndex("agent_idSip").catch(() => {});
+    // §10.12: một user chỉ thuộc một integrator (unique multikey giữa các doc integrator chưa archive)
+    await c.createIndex({ "_m.kind": 1, "v1.members": 1 }, {
+      unique: true,
+      name: "integrator_member",
+      partialFilterExpression: {
+        "_m.kind": "integrator",
+        "_m.isArchived": false,
+        "v1.members.0": { $exists: true },
+      },
+    });
     await c.createIndex({ "_m.kind": 1, "v1.idTeam": 1 }, {
       name: "agent_idTeam",
       partialFilterExpression: { "_m.kind": "agent" },

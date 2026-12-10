@@ -28,6 +28,45 @@ export interface KindSchema {
 
 const num = { type: "number" }, str = { type: "string" }, bool = { type: "boolean" };
 const loose: JsonSchema = { type: "object", additionalProperties: true };
+const strOrNull = { type: ["string", "null"] };
+const strArr = { type: "array", items: str };
+const anyVal: JsonSchema = {}; // dữ liệu cũ giữ nguyên hình dạng (object | array | string | null)
+const authSchema: JsonSchema = {
+  type: "object",
+  properties: {
+    method: str,
+    parameters: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: str,
+          in: strOrNull,
+          label: strOrNull,
+          secret: bool,
+          exposure: { type: "string", enum: ["client", "server"] },
+        },
+        required: ["name", "secret", "exposure"],
+        additionalProperties: false,
+      },
+    },
+    endpoint: strOrNull,
+  },
+  required: ["method", "parameters"],
+  additionalProperties: false,
+};
+const endpointSchema: JsonSchema = {
+  type: "object",
+  properties: {
+    name: str,
+    op: { type: "string", enum: ["read", "write", "auth"] },
+    method: strOrNull,
+    url: strOrNull,
+    transport: { type: "string", enum: ["relay", "direct"] },
+  },
+  required: ["name", "op", "transport"],
+  additionalProperties: true, // parameters, header, hardParams, response, deep_parameters, trigger, label… giữ nguyên
+};
 
 export const SCHEMAS: Record<string, KindSchema> = {
   agent: {
@@ -119,6 +158,159 @@ export const SCHEMAS: Record<string, KindSchema> = {
     version: "1.0.0",
     jsonSchema: loose,
     changelog: [{ version: "1.0.0", date: "2026-12-10", note: "registry" }],
+  },
+  // P3 · hệ thống tích hợp (note.md §10.12) – 0.x: chờ duyệt dữ liệu thật
+  template: {
+    kind: "template",
+    version: "0.1.0",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        name: str,
+        version: str,
+        family: str,
+        edition: { type: "string", enum: ["cloud", "selfhosted"] },
+        label: strOrNull,
+        description: strOrNull,
+        market: {
+          type: "object",
+          properties: {
+            publisher: str,
+            visibility: { type: "string", enum: ["public", "unlisted", "private"] },
+            tenants: strArr,
+            status: { type: "string", enum: ["draft", "review", "published", "deprecated"] },
+          },
+          required: ["publisher", "visibility", "tenants", "status"],
+          additionalProperties: false,
+        },
+        auth: authSchema,
+        endpoints: { type: "array", items: endpointSchema },
+        provides: { type: "array", items: { type: "string", enum: ["call", "sms", "ott"] } },
+        channels: loose,
+        tab: {
+          type: ["object", "null"],
+          properties: { label: strOrNull, script: strOrNull },
+          additionalProperties: false,
+        },
+        hardParams: anyVal,
+      },
+      required: ["name", "version", "market", "auth", "endpoints", "provides"],
+      additionalProperties: false,
+    },
+    changelog: [{
+      version: "0.1.0",
+      date: "2026-12-10",
+      note: "từ third-party-service.template + endpoint (§10.12)",
+    }],
+  },
+  integrator: {
+    kind: "integrator",
+    version: "0.1.0",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        name: str,
+        description: strOrNull,
+        isActive: bool,
+        isDefault: bool,
+        members: strArr,
+        connectors: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: str,
+              label: strOrNull,
+              spec: {
+                type: "object",
+                properties: {
+                  template: str,
+                  range: str,
+                  inline: {
+                    type: "object",
+                    properties: {
+                      name: str,
+                      engine: strOrNull,
+                      auth: authSchema,
+                      endpoints: { type: "array", items: endpointSchema },
+                    },
+                    required: ["name"],
+                    additionalProperties: false,
+                  },
+                },
+                additionalProperties: false,
+              },
+              config: loose,
+              accounts: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: str,
+                    label: strOrNull,
+                    config: loose,
+                    credentials: loose, // { tên: "enc:v1:…" }
+                    users: strArr, // "*" = mọi member
+                  },
+                  required: ["id", "config", "credentials", "users"],
+                  additionalProperties: false,
+                },
+              },
+              settings: loose,
+              overrides: loose,
+            },
+            required: ["id", "spec", "config", "accounts"],
+            additionalProperties: false,
+          },
+        },
+        iframe: {
+          type: "object",
+          properties: {
+            tabs: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  label: strOrNull,
+                  uses: strArr,
+                  script: strOrNull,
+                  layout: anyVal, // iframe[] cũ: cột/trường hiển thị
+                  steps: anyVal, // info.dataFunction cũ
+                  actions: anyVal, // nút trong iframe: info.handleCreate / handleTicket cũ
+                },
+                required: ["uses"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["tabs"],
+          additionalProperties: false,
+        },
+        hooks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              on: { type: "string", enum: ["callStarted", "callEnded", "smsSent", "resolveCaller"] },
+              connector: str,
+              steps: anyVal,
+            },
+            required: ["on", "connector"],
+            additionalProperties: false,
+          },
+        },
+        callerName: anyVal,
+        bundle: anyVal,
+      },
+      required: ["name", "isActive", "members", "connectors", "iframe", "hooks"],
+      additionalProperties: false,
+    },
+    changelog: [{
+      version: "0.1.0",
+      date: "2026-12-10",
+      note:
+        "integrator mặc định mỗi tenant gộp third-party-service.integrator + collection nhà cung cấp (§10.12)",
+    }],
   },
   // chưa duyệt ánh xạ → 0.x (chưa ổn định)
   callcenter: {
