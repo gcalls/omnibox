@@ -541,6 +541,8 @@ kết quả, `--dry-run`), test với Mongo giả.
 - ⏸ **Bảo lưu (2026-12-10):** `sipAccount_<cc>` (802 doc → `kind: integrator` templateName `sip`, key `sip:<ext>@<domain>`,
   mật khẩu mã hoá, `sipList/sipGet/sipUnassigned/secretsRebuild`) và `agentLogs_<cc>` (7 872 doc → giao dịch
   `kind: agentLog`, `agentLogList/agentStatusSet`) – **hỏi lại sau khi xong P3 third-party-service**.
+- 🗑 Đã xoá 147 agent "mồ côi" (`_id` không có trong `access-service.user`) khỏi `omnibox` (2026-12-10); mapper `agent_`
+  bỏ qua agent không có user. ② `_m.createdAt` của dữ liệu chuyển sang = `createdAt` gốc.
 - 🔎 Trước mỗi bước tiếp theo: người dùng kiểm duyệt cấu trúc document đã chuyển (`inspect --db omnibox --suffix _config
   --kind <kind> --example`).
 
@@ -594,6 +596,36 @@ await cmp('/agents/all', 'agentList', {}, { ignore: ['_m', '_h'], sortBy: '_id' 
 
 `apiKey` hỏi một lần, giữ trong `sessionStorage`, không in ra. Atlas là bản chụp 2026-12-08 nên phải đồng bộ lại (hoặc chỉ
 so bản ghi không đổi) để tránh lệch giả; đăng nhập lại trước khi so `/session` vì mobile trả từ cache phiên.
+
+### 10.7 Semantic versioning cho database (duyệt 2026-12-10)
+
+```
+global_config  kind dbVersion  key "omnibox"   v1.version  – quy ước chung (tên collection, _m/_h, cách chia)
+               kind schema     key "<kind>@<MAJOR>"  v1 { kind, version, jsonSchema, changelog[] }
+document       _m.schema = "<semver lúc ghi>" · _m.ver = ["v1", …] (MAJOR đang có) · payload v<MAJOR>
+```
+
+| Bậc | Khi nào | Cách làm |
+|---|---|---|
+| MAJOR | đổi tên/xoá trường, đổi kiểu, đổi nghĩa | `v2` song song `v1`: mở rộng → chuyển → thu hẹp (bỏ `v1` khi mọi tổng đài đã lên `v2`) |
+| MINOR | thêm tương thích ngược: trường tuỳ chọn, enum, index | ghi thẳng vào `v1`, code cũ bỏ qua trường lạ |
+| PATCH | sửa dữ liệu, không đổi hình dạng | migration chạy lại được; nâng `_m.schema` khi ghi |
+| `0.x.y` | kind chưa duyệt ánh xạ (callcenter, user, call, agentLog) | chưa ổn định |
+
+Code: `integrate/src/schema/registry.ts` (version + jsonSchema + changelog, validate khi ghi – sai schema thì từ chối);
+`src/schema/lock.json` + `schema_test.ts`: đổi jsonSchema mà không tăng version → CI đỏ. Đồng bộ lên `global_config`:
+task `schema-sync`. Khởi điểm: dbVersion 1.0.0; agent/role/team/migration/txCollection 1.0.0.
+
+### 10.8 Sharding (duyệt 2026-12-10)
+
+| Tầng | Khi nào | Cách |
+|---|---|---|
+| L0 (hiện tại, M0) | – | chia sẵn ở mức collection: `<t>_config`, `<t>_<timeNumber>` |
+| L1 | tổng đài lớn | `global_config` kind `placement` key `<t>` → `{ cluster, db, region, rtdb }`; integrate tra bảng rồi mở đúng cụm (tạo khi cần; mặc định `gcalls/omnibox`) |
+| L2 | một collection quá lớn (M30+) | shard Mongo: `<t>_config` key `{_m.tenant, _m.kind, _m.key}` (đã unique) · `<t>_<timeNumber>` key `{_m.tenant, _m.bucket, _id}` |
+
+Trường thêm ngay: **`_m.bucket`** = FNV-1a(`tenant|kind|key`) % 1024 – không đổi sau khi tạo (giao dịch dùng `_id` làm key).
+`_m.tenant`, `_m.kind`, `_m.key` bắt buộc không đổi. Firestore tự chia; RTDB tách theo tổng đài qua `placement.rtdb`.
 
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 

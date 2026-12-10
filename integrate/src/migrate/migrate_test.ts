@@ -25,7 +25,7 @@ const mapper: Mapper = {
       {
         type: "config",
         tenant,
-        kind: "agent",
+        kind: "team",
         key: String(d._id),
         _id: String(d._id),
         data: { name: d.name },
@@ -64,7 +64,7 @@ Deno.test("runMigration: dry-run không ghi, chạy 2 lần cùng checksum và l
   is(r2.create, 0);
   is(r2.txInserted, 0);
   is(r2.checksum, r1.checksum);
-  is(await target.coll("t1_config").count({ "_m.kind": "agent" }), 2);
+  is(await target.coll("t1_config").count({ "_m.kind": "team" }), 2);
   is(await target.coll("t1_config").count({ "_m.kind": "migration" }), 2);
 
   const only = await runMigration(legacy, target, mapper, ctx, { dryRun: true, tenant: "t2", limits });

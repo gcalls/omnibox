@@ -36,6 +36,7 @@ registerMapper({
       _id: String(doc._id),
       data: legacyV1(doc, "user-service", coll, ["deleted"]),
       archived: doc.deleted === true,
+      createdAt: typeof doc.createdAt === "number" ? doc.createdAt : undefined,
     }];
   },
   // dry-run: _id agent có khớp user trong access-service.user không
@@ -70,6 +71,7 @@ for (const [prefix, kind] of [["role_", "role"], ["team_", "team"]] as const) {
         _id: String(doc._id),
         data: legacyV1(doc, "user-service", coll, ["deleted"]),
         archived: doc.deleted === true,
+        createdAt: typeof doc.createdAt === "number" ? doc.createdAt : undefined,
       }];
     },
   });

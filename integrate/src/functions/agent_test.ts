@@ -73,7 +73,7 @@ Deno.test("agentList / agentGet trả đúng dạng cũ, directoryRebuild ghi b�
     role: "r1",
     idTeam: "tm",
     notes: "n",
-    legacy: {},
+    legacy: { db: "user-service", collection: "agent_t", _id: "u1" },
   }, { _id: "u1" });
   await upsertByKey(store, ctx, `${t}_config`, t, "agent", "u2", { role: "r1" }, {
     _id: "u2",

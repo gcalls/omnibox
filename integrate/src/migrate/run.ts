@@ -15,6 +15,8 @@ export type Mapped =
     _id: string;
     data: Record<string, unknown>;
     archived?: boolean;
+    /** ms – thời điểm tạo gốc (② chốt 2026-12-10: _m.createdAt lấy theo dữ liệu gốc) */
+    createdAt?: number;
   }
   | { type: "tx"; tenant: string; kind: string; _id: string; at: number; data: Record<string, unknown> };
 
@@ -104,6 +106,7 @@ export async function runMigration(
       const r = await upsertByKey(target, ctx, configColl(m.tenant), m.tenant, m.kind, m.key, m.data, {
         _id: m._id,
         archived: m.archived,
+        createdAt: m.createdAt,
       });
       st[r.op]++;
     } else {
