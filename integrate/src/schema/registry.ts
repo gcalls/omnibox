@@ -203,9 +203,72 @@ export const SCHEMAS: Record<string, KindSchema> = {
       note: "từ third-party-service.template + endpoint (§10.12)",
     }],
   },
+  // §10.12a: connector = 1 ngữ cảnh xác thực, document riêng trong <t>_config, unique fingerprint theo tenant
+  connector: {
+    kind: "connector",
+    version: "0.1.0",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        label: str,
+        spec: {
+          type: "object",
+          properties: {
+            from: strOrNull, // "<template>@<version>" đã chép từ đó – chỉ là nhãn để sửa hàng loạt; null = custom
+            inline: {
+              type: "object",
+              properties: {
+                name: str,
+                engine: strOrNull, // vd. "m-integrate-service/mio" khi logic còn trong mã cũ
+                auth: authSchema,
+                endpoints: { type: "array", items: endpointSchema },
+                provides: { type: "array", items: { type: "string", enum: ["call", "sms", "ott"] } },
+                channels: loose,
+              },
+              required: ["name", "auth", "endpoints", "provides"],
+              additionalProperties: false,
+            },
+          },
+          required: ["from", "inline"],
+          additionalProperties: false,
+        },
+        config: loose, // tham số không bí mật dùng chung (domain, portalId…) = định danh org
+        hosts: strArr, // whitelist website: quét HTML tìm số → nút gọi/SMS
+        accountPolicy: { type: "string", enum: ["assign", "roundRobin", "failover"] },
+        accounts: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: str,
+              label: strOrNull,
+              config: loose,
+              credentials: loose, // { tên: "enc:v1:…" }
+              senders: strArr, // brandname / số gửi (kênh sms, ott)
+              users: strArr, // "*" = mọi member của integrator dùng connector này
+            },
+            required: ["id", "config", "credentials", "senders", "users"],
+            additionalProperties: false,
+          },
+        },
+        settings: loose, // kịch bản UI cũ (userInfo, cdrConfig, listOptions…)
+        overrides: loose,
+        fingerprint: str, // SHA256(host đã thay biến + tập định dạng endpoint + HMAC credential) – unique / tenant
+        pending: strOrNull, // vd. "gcallsce"
+        mergedFrom: strArr, // chỉ dữ liệu chuyển: id integrator / bản ghi cũ đã gộp vào connector này
+      },
+      required: ["label", "spec", "config", "hosts", "accountPolicy", "accounts", "fingerprint"],
+      additionalProperties: false,
+    },
+    changelog: [{
+      version: "0.1.0",
+      date: "2026-12-10",
+      note: "tách connector thành document riêng (§10.12a)",
+    }],
+  },
   integrator: {
     kind: "integrator",
-    version: "0.1.0",
+    version: "0.2.0",
     jsonSchema: {
       type: "object",
       properties: {
@@ -213,57 +276,8 @@ export const SCHEMAS: Record<string, KindSchema> = {
         description: strOrNull,
         isActive: bool,
         isDefault: bool,
-        members: strArr,
-        connectors: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              id: str,
-              label: strOrNull,
-              spec: {
-                type: "object",
-                // chốt 2026-12-10: connector luôn chạy độc lập – template chỉ chép vào lúc tạo
-                properties: {
-                  from: strOrNull, // "<template>@<version>" đã chép từ đó (null = tự khai báo)
-                  inline: {
-                    type: "object",
-                    properties: {
-                      name: str,
-                      engine: strOrNull,
-                      auth: authSchema,
-                      endpoints: { type: "array", items: endpointSchema },
-                    },
-                    required: ["name"],
-                    additionalProperties: false,
-                  },
-                },
-                required: ["inline", "from"],
-                additionalProperties: false,
-              },
-              config: loose,
-              accounts: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    id: str,
-                    label: strOrNull,
-                    config: loose,
-                    credentials: loose, // { tên: "enc:v1:…" }
-                    users: strArr, // "*" = mọi member
-                  },
-                  required: ["id", "config", "credentials", "users"],
-                  additionalProperties: false,
-                },
-              },
-              settings: loose,
-              overrides: loose,
-            },
-            required: ["id", "spec", "config", "accounts"],
-            additionalProperties: false,
-          },
-        },
+        members: strArr, // 1 user ↔ 1 integrator (unique multikey integrator_member)
+        connectors: strArr, // key của kind connector cùng tenant
         iframe: {
           type: "object",
           properties: {
@@ -273,11 +287,11 @@ export const SCHEMAS: Record<string, KindSchema> = {
                 type: "object",
                 properties: {
                   label: strOrNull,
-                  uses: strArr,
+                  uses: strArr, // connector mà script của tab được gọi
                   script: strOrNull,
-                  layout: anyVal, // iframe[] cũ: cột/trường hiển thị
-                  steps: anyVal, // info.dataFunction cũ
-                  actions: anyVal, // nút trong iframe: info.handleCreate / handleTicket cũ
+                  layout: anyVal,
+                  steps: anyVal,
+                  actions: anyVal,
                 },
                 required: ["uses"],
                 additionalProperties: false,
@@ -306,12 +320,18 @@ export const SCHEMAS: Record<string, KindSchema> = {
       required: ["name", "isActive", "members", "connectors", "iframe", "hooks"],
       additionalProperties: false,
     },
-    changelog: [{
-      version: "0.1.0",
-      date: "2026-12-10",
-      note:
-        "integrator mặc định mỗi tenant gộp third-party-service.integrator + collection nhà cung cấp (§10.12)",
-    }],
+    changelog: [
+      {
+        version: "0.1.0",
+        date: "2026-12-10",
+        note: "integrator mặc định mỗi tenant, connector nằm trong mảng",
+      },
+      {
+        version: "0.2.0",
+        date: "2026-12-10",
+        note: "connector tách thành kind riêng, integrator chỉ tham chiếu key (§10.12a)",
+      },
+    ],
   },
   // chưa duyệt ánh xạ → 0.x (chưa ổn định)
   callcenter: {

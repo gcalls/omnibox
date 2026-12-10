@@ -104,6 +104,12 @@ export class MongoStore implements Store {
     });
     // tra agent theo team (§10.4 P1). SIP không còn ở agent (§10.12) → bỏ index agent_idSip cũ
     await c.dropIndex("agent_idSip").catch(() => {});
+    // §10.12a: trong 1 tenant không có 2 connector giống hệt – ghi thẳng, trùng → E11000
+    await c.createIndex({ "_m.kind": 1, "v1.fingerprint": 1 }, {
+      unique: true,
+      name: "connector_fingerprint",
+      partialFilterExpression: { "_m.kind": "connector", "_m.isArchived": false },
+    });
     // §10.12: một user chỉ thuộc một integrator (unique multikey giữa các doc integrator chưa archive)
     await c.createIndex({ "_m.kind": 1, "v1.members": 1 }, {
       unique: true,

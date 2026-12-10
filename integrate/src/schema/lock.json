@@ -12,5 +12,7 @@
   "call@0.1.0": "82ef96cebaf5fbe1",
   "agentLog@0.1.0": "82ef96cebaf5fbe1",
   "template@0.1.0": "91dad394dd264c6d",
-  "integrator@0.1.0": "8df778bb92cc68c9"
+  "integrator@0.1.0": "8df778bb92cc68c9",
+  "connector@0.1.0": "084779fbb1ff5962",
+  "integrator@0.2.0": "15e5529a4c7cd4bd"
 }

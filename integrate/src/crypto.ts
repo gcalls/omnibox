@@ -56,6 +56,21 @@ export class Secrets {
   }
   private mac?: Promise<CryptoKey>;
 
+  /** HMAC-SHA256(key, text) dạng hex – dùng cho fingerprint connector (so trùng credential không lộ giá trị) */
+  async hmac(text: string): Promise<string> {
+    this.mac ??= crypto.subtle.importKey(
+      "raw",
+      unb64(this.rawKey),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      [
+        "sign",
+      ],
+    );
+    const sig = await crypto.subtle.sign("HMAC", await this.mac, new TextEncoder().encode(text));
+    return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   async decrypt(value: string): Promise<string> {
     if (!Secrets.isEncrypted(value)) return value;
     const [iv, ct] = value.slice(PREFIX.length).split(":");
