@@ -205,9 +205,9 @@ try {
       } | ${verdict} |`,
     );
   }
-  out.push("", "### Integrator cũ của connector ❌ (để loại khi chuyển)", "");
+  out.push("", "### Integrator cũ của connector ❌ / ❓ (để loại khi chuyển)", "");
   for (
-    const c of rows.filter((c) => (liveOf.get(c) ?? 0) === 0 && !(c.t2 === "timeout" || c.t2.includes("TLS")))
+    const c of rows.filter((c) => (liveOf.get(c) ?? 0) === 0)
   ) {
     out.push(`- ${c.tenant} · ${c.brand} · ${c.hostKey} · ${[...c.ints].join(", ")}`);
   }
