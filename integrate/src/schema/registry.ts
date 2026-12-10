@@ -27,12 +27,6 @@ export interface KindSchema {
 }
 
 const num = { type: "number" }, str = { type: "string" }, bool = { type: "boolean" };
-const legacy: JsonSchema = {
-  type: "object",
-  properties: { db: str, collection: str, _id: str },
-  required: ["db", "collection", "_id"],
-  additionalProperties: false,
-};
 const loose: JsonSchema = { type: "object", additionalProperties: true };
 
 export const SCHEMAS: Record<string, KindSchema> = {
@@ -53,7 +47,6 @@ export const SCHEMAS: Record<string, KindSchema> = {
         activeAt: { type: ["number", "null"] },
         createdAt: num,
         updatedAt: num,
-        legacy,
       },
       required: ["role"],
       additionalProperties: false,
@@ -71,7 +64,6 @@ export const SCHEMAS: Record<string, KindSchema> = {
         roleLevel: { type: ["string", "null"] },
         createdAt: num,
         updatedAt: num,
-        legacy,
       },
       required: ["name"],
       additionalProperties: false,
@@ -89,7 +81,6 @@ export const SCHEMAS: Record<string, KindSchema> = {
         leaders: { type: "array", items: str },
         createdAt: num,
         updatedAt: num,
-        legacy,
       },
       required: ["name"],
       additionalProperties: false,

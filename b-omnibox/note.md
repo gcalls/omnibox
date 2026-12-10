@@ -533,7 +533,7 @@ kết quả, `--dry-run`), test với Mongo giả.
 **P1 – user-service**
 
 - ✅ `agent_<cc>` (duyệt + chuyển 2026-12-10): `_id` giữ nguyên, `deleted` → `_m.isArchived`, mọi trường khác giữ trong `v1`
-  + `v1.legacy`; function `agentGet`, `agentList` (dạng cũ, so I/O), `directoryRebuild` (bản chiếu `<t>_config/directory`);
+  + nguồn gốc ở `_m.origin.legacy`; function `agentGet`, `agentList` (dạng cũ, so I/O), `directoryRebuild` (bản chiếu `<t>_config/directory`);
   index `v1.idSip`, `v1.idTeam`. Dry-run: 1 881 doc / 26 tổng đài, 875 archive; 1 734 `_id` khớp `access-service.user`,
   **147 agent không có user** (vẫn chuyển, xem lại khi làm P2 `user`).
 - ✅ `role_<cc>` (333 doc / 26 tổng đài), `team_<cc>` (27 doc / 10 tổng đài) – duyệt + chuyển 2026-12-10, cùng quy tắc agent;
@@ -626,6 +626,33 @@ task `schema-sync`. Khởi điểm: dbVersion 1.0.0; agent/role/team/migration/t
 
 Trường thêm ngay: **`_m.bucket`** = FNV-1a(`tenant|kind|key`) % 1024 – không đổi sau khi tạo (giao dịch dùng `_id` làm key).
 `_m.tenant`, `_m.kind`, `_m.key` bắt buộc không đổi. Firestore tự chia; RTDB tách theo tổng đài qua `placement.rtdb`.
+
+### 10.9 Cổng chất lượng khi chuyển hàng loạt (~8 GB) – không mang dữ liệu hỏng/tàn dư sang (chốt 2026-12-10)
+
+Nguyên tắc: **kiểm tra mâu thuẫn giữa thiết kế và dữ liệu thật mỗi lần triển khai** – dry-run trước, đọc báo cáo, người
+dùng duyệt rồi mới ghi. Mỗi doc đi qua các cổng sau; doc trượt cổng bị **loại (không ghi)**, báo cáo số lượng theo lý do;
+danh sách id → artifact riêng 1 ngày (không in log):
+
+| Cổng | Kiểm tra | Ví dụ đã gặp |
+|---|---|---|
+| 1. Schema | payload đúng jsonSchema của kind (kiểu, bắt buộc, không trường lạ) – `validate()` | – |
+| 2. Tham chiếu | khoá ngoại tồn tại: agent→user (`access-service.user`), agent→role, `idSip`→sipAccount, `idTeam`→team | 147 agent không có user → bỏ qua (`prepare()` của mapper) |
+| 3. Thời gian | `at`/`createdAt` là số hợp lệ (ms), không ở tương lai xa | kiểm khi làm `agentLogs` |
+| 4. Trùng khoá | `(_m.kind, _m.key)` không trùng trong một tổng đài (vd. `sip:<ext>@<domain>`) | kiểm khi làm `sipAccount` |
+| 5. Tổng đài | idTenant đúng định dạng, tổng đài còn tồn tại (`callcenter`) | – |
+| 6. Đối soát | số đọc = ghi + noop + loại + bỏ qua; checksum dry-run = checksum ghi thật | đã có (`MigrateStats`) |
+
+Payload luôn **thay toàn bộ** (`replace`) khi chuyển → trường bị bỏ ở nguồn/mapper không còn sót trong đích.
+Nguồn gốc nằm ở `_m.origin.legacy` (`{db, collection, _id}`; doc mới = `null`) – `v1` giống nhau giữa các tổng đài.
+
+### 10.10 Tối ưu truy vấn / index / cache / profiler (duyệt 2026-12-10)
+
+| Mảng | Quy tắc |
+|---|---|
+| Truy vấn | trong `<t>_config` luôn lọc `_m.kind` + khoá/trường có index; projection; phân trang theo khoảng (không `skip`); giao dịch chỉ mở collection theo mục lục `txCollection` (from/to); client đọc bản chiếu Firestore |
+| Index | ESR; partial theo `_m.kind`; giao dịch: `{_m.kind, v1.idAgent, _m.createdAt:-1}`, `{_m.kind, _m.createdAt:-1}` tạo khi mở collection; `$indexStats` định kỳ, ẩn rồi mới xoá |
+| Cache | L1 RAM/instance (callcenter/apiKey/user 60 s, bảng tổng đài 5 phút, cả kết quả "không có" – cache âm), xoá khi ghi; L2 Redis chỉ khi cần nhất quán nhiều instance |
+| Profiler | log thao tác chậm ≥ `MONGO_SLOW_MS` (100 ms) chỉ in **hình dạng** filter; task `explain` (exit 1 khi COLLSCAN hoặc docsExamined/nReturned > 10); header `Server-Timing`; lên M10 thì bật Query Profiler + Performance Advisor |
 
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 

@@ -7,13 +7,19 @@ import { type Mapped, registerMapper } from "./run.ts";
 const byPrefix = (prefix: string) => async (legacy: Store) =>
   (await legacy.listCollections()).filter((n) => n.startsWith(prefix) && n.length > prefix.length);
 
-/** giữ nguyên tên/kiểu trường cũ trong v1 (trừ các trường đã đưa vào _m) + v1.legacy */
-export function legacyV1(doc: Doc, db: string, coll: string, omit: string[] = []): Record<string, unknown> {
+/** giữ nguyên tên/kiểu trường cũ trong v1 (trừ _id và các trường đã đưa vào _m) */
+export function legacyV1(doc: Doc, omit: string[] = []): Record<string, unknown> {
   const v1: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(doc)) if (k !== "_id" && !omit.includes(k)) v1[k] = v;
-  v1.legacy = { db, collection: coll, _id: String(doc._id) };
   return v1;
 }
+
+/** nguồn gốc → _m.origin.legacy (§10.2, chốt 2026-12-10: không để trong v1 để payload giống nhau giữa các tổng đài) */
+export const legacyRef = (doc: Doc, db: string, coll: string) => ({
+  db,
+  collection: coll,
+  _id: String(doc._id),
+});
 
 // ---------------------------------------------------------------- P1 · user-service.agent_<cc> → <cc>_config kind agent
 // _id giữ nguyên (= idUser), deleted → _m.isArchived, mọi trường khác giữ nguyên trong v1.
@@ -34,7 +40,8 @@ registerMapper({
       kind: "agent",
       key: String(doc._id),
       _id: String(doc._id),
-      data: legacyV1(doc, "user-service", coll, ["deleted"]),
+      data: legacyV1(doc, ["deleted"]),
+      legacy: legacyRef(doc, "user-service", coll),
       archived: doc.deleted === true,
       createdAt: typeof doc.createdAt === "number" ? doc.createdAt : undefined,
     }];
@@ -69,7 +76,8 @@ for (const [prefix, kind] of [["role_", "role"], ["team_", "team"]] as const) {
         kind,
         key: String(doc._id),
         _id: String(doc._id),
-        data: legacyV1(doc, "user-service", coll, ["deleted"]),
+        data: legacyV1(doc, ["deleted"]),
+        legacy: legacyRef(doc, "user-service", coll),
         archived: doc.deleted === true,
         createdAt: typeof doc.createdAt === "number" ? doc.createdAt : undefined,
       }];
