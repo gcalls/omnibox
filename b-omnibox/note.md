@@ -654,6 +654,27 @@ Nguồn gốc nằm ở `_m.origin.legacy` (`{db, collection, _id}`; doc mới =
 | Cache | L1 RAM/instance (callcenter/apiKey/user 60 s, bảng tổng đài 5 phút, cả kết quả "không có" – cache âm), xoá khi ghi; L2 Redis chỉ khi cần nhất quán nhiều instance |
 | Profiler | log thao tác chậm ≥ `MONGO_SLOW_MS` (100 ms) chỉ in **hình dạng** filter; task `explain` (exit 1 khi COLLSCAN hoặc docsExamined/nReturned > 10); header `Server-Timing`; lên M10 thì bật Query Profiler + Performance Advisor |
 
+### 10.11 Vector / AI – **làm sau cùng** (chốt 2026-12-10)
+
+Atlas Vector Search có trên M0 nhưng tối đa 3 index (search + vector) → một collection chung `ai_embeddings` (ngoại lệ
+quy ước `<t>_…`), lọc bắt buộc theo `_m.tenant`; BinData float32 + binary quantization có rescoring; `_m.embedding =
+{model, dim, version}` (đổi model/dim = MAJOR, đổi cách cắt đoạn = MINOR); mỗi chunk trỏ nguồn (`_m.origin` + `rev`),
+job embed lại khi `rev` nguồn đổi; không để vector trong `<t>_config` / bản chiếu. Hybrid search: `$rankFusion`.
+
+Thứ tự tính năng (khi tới giai đoạn AI): ⑥ gợi ý ánh xạ trường tích hợp → ⑤ gộp khách hàng trùng giữa CRM →
+① tìm cuộc gọi theo ý nghĩa, ③ tóm tắt/gắn nhãn, ⑦ QA, ⑧ gom chủ đề (cần speech-to-text, P4, lên Flex/M10) →
+② trợ lý agent, ④ định tuyến theo ý định, ⑨ AI agent thao tác thay người.
+
+**Chuẩn bị sẵn trong lúc xây database mới (không làm AI bây giờ):**
+
+| Chuẩn bị | Ở đâu |
+|---|---|
+| Giữ nguyên văn bản gốc (ghi chú, mô tả, tên/nhãn trường, `parameters` của endpoint) – không cắt, không gộp mất nghĩa | mọi mapper (P1–P3) |
+| `_m.rev`, `_m.updatedAt`, `_m.origin` ổn định → dấu hiệu embed lại | đã có |
+| Giữ tên `ai_embeddings`, kind `embedding` (không dùng cho việc khác) | quy ước tên |
+| Template / endpoint (P3): giữ `name`, mô tả, tên tham số dạng chữ rõ ràng | P3 |
+| Giao dịch cuộc gọi: chừa trường tuỳ chọn `v1.recordingRef`, `v1.transcriptRef`, `v1.lang` (MINOR khi thêm) | schema `call` (P4/P5) |
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
