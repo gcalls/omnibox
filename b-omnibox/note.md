@@ -530,7 +530,7 @@ kết quả, `--dry-run`), test với Mongo giả.
 (MemoryStore, Firebase giả). Ngưỡng giao dịch/`_h` lấy từ env `TX_MAX_DOCS`, `TX_MAX_BYTES`, `HISTORY_MAX`
 (mặc định 200 000 / 32 MB / 50 – còn hỏi lại, §10.6 #3).
 
-**P1 – user-service**
+**P1 – user-service** (⚠ mô hình danh tính mới ở §10.13: `agent` gộp vào `user`)
 
 - ✅ `agent_<cc>` (duyệt + chuyển 2026-12-10): `_id` giữ nguyên, `deleted` → `_m.isArchived`, mọi trường khác giữ trong `v1`
   + nguồn gốc ở `_m.origin.legacy`; function `agentGet`, `agentList` (dạng cũ, so I/O), `directoryRebuild` (bản chiếu `<t>_config/directory`);
@@ -554,7 +554,7 @@ kết quả, `--dry-run`), test với Mongo giả.
 | `sipAccount_<cc>` (802) | config `integrator`, `templateName: sip`, key `sip:<extension>@<domain>` (§10.1a) | function chung của integrator (`integratorGet/List/Upsert/Archive` lọc `templateName=sip`) + `sipUnassigned` ↔ `sip` trong `/session` | mật khẩu đang lưu rõ → mã hoá trong `fields` · unique key · ghi sẵn `<t>_secrets/<u>` (Firestore) khi đổi |
 | `agentLogs_<cc>` (7 872) | giao dịch `agentLog` | `agentStatusSet` ↔ `PUT /agent/status`, `agentLogList` | chỉ insert (bỏ logic xoá/gộp cũ, gộp khi đọc) · index `{v1.idAgent, _m.createdAt}` · báo trạng thái realtime (Firestore) |
 
-**P2 – access-service**
+**P2 – access-service** (⚠ viết lại theo §10.13: `callcenter` → `global_config` `kind: tenant`, `user` + `agent` → `kind: user`)
 
 | Collection cũ (doc) | Đích | Function ↔ mobile.gcalls.co | Cảnh báo |
 |---|---|---|---|
@@ -753,6 +753,39 @@ Tenant ─┬─ integrator A ◀── user 1, user 2     (1 user kích hoạt 
 | Custom Callbox (mã cứng trong callbox) | Thế hệ 1 của framework; call.gcalls.co phải nâng cấp để chạy theo cấu hình từ integrate.gcalls.co, không deploy lại khi đổi tích hợp |
 | **gcallsce** | Là 1 **template** để tạo connector tới `api.gcalls.co` (ghi/đọc dữ liệu gcallsce như mọi connector khác; không bắt buộc) – template dựng sau khi gcallsce sẵn sàng |
 | Chrome extension | ⏸ tạm hoãn. Rủi ro đã ghi: phụ thuộc socket.io mobile.gcalls.co, URL JSON viết cứng (DigitalOcean), listener `message` không kiểm tra origin (lộ token), mã thử `onbeforeunload` |
+
+### 10.13 Mô hình danh tính – viết lại P1/P2 (đề xuất 2026-12-11, chờ duyệt) – thay phần mâu thuẫn ở §10.1, §10.4, §12.4
+
+```
+Firebase Auth uid = account (1 người / 1 email, không lưu ở Mongo)
+      │ 1 ─ n
+      ▼
+user  (<idTenant>_config, kind user, key = idUser)   unique (account, appId) trong 1 tenant ⇒ (account, tenant, appId)
+      ▲ n ─ 1
+tenant (global_config, kind tenant, key = idTenant – bất biến; owner = account uid, đổi được)
+appId ∈ { omnibox, crm }  – mỗi app có user id riêng, hồ sơ riêng
+```
+
+| Thực thể | Nơi lưu | Trường chính | Ghi chú |
+|---|---|---|---|
+| account | Firebase Authentication | uid, email, providers (email link, `oidc.<realm>`) | không có collection; liên kết nhiều provider cùng email = 1 uid |
+| tenant | `global_config` `kind: tenant`, key idTenant | `name`, `owner` (uid), `status` active/suspended, `apps[]`, `auth.oidc`, `createdBy` (nhân viên nội bộ) | **chỉ nội bộ** tạo (`tenantCreate`) + gán owner (`tenantOwnerSet`); tạo xong mới khởi tạo `<id>_config` + index, collection giao dịch, kênh Redis, đường dẫn Firestore / RTDB. Thay `kind: callcenter` trong `<id>_config` (bảng RAM `tên → idTenant` đọc từ đây) |
+| user | `<idTenant>_config` `kind: user`, key idUser | `appId`, `account` (uid), `email` (bản sao để tra cứu), `name`, `idRole`, `idTeam`, `isLeader`, trạng thái…  (gộp từ `agent`) | luôn có `account` ⇒ mời thành viên = lấy / tạo uid theo email trước rồi mới tạo user; index unique một phần `(v1.account, v1.appId)` với `_m.isArchived: false` |
+| thành viên tích hợp | `integrator.members`, `connector.credentials[].users` | idUser | không đổi – giữ `_id` cũ |
+
+- **Bỏ kind `agent`** (1 734 doc đã ghi, 1.0.0): gộp vào `user` cùng `_id`; sau khi `user` ghi xong và so khớp → xoá doc `agent` (cần duyệt).
+  Function `agentGet/agentList` → `userGet/userList` (route tương thích `GET /agents/all` giữ cho tới P5).
+- **Claim token**: `apps: { "<appId>": { "<idTenant>": "<idUser>" } }` (thay `tenants: {…}` ở §12.4; giới hạn 1000 byte).
+  `POST /auth/session` nhận thêm `appId`; app chỉ chấp nhận token có claim của chính nó.
+- **Chuyển dữ liệu P2 (thứ tự):**
+  1. `access-service.callcenter` (26) → `global_config` `kind: tenant` (`apps: ["omnibox"]`, `realm` → `auth.oidc` `enabled: false`, owner ⏳).
+  2. Tạo sẵn Firebase Auth uid cho mỗi email của user chưa archive (Admin SDK `importUsers`, không mật khẩu, không gửi mail) ⏳ cần duyệt.
+  3. `access-service.user` (1 739) + `kind: agent` → `kind: user` `appId: "omnibox"`, `account` = uid bước 2; user `deleted` → `isArchived`.
+  4. Xoá `kind: agent`, dựng lại bản chiếu `directory` (`agents` → `users`).
+  5. `key`, `endpoint`, `button`, `confirm` như bảng P2 cũ (đổi `agent` → `user`); `reminder` (835) thuộc crm → để cho app crm.
+- ⏳ **Cần chốt:** owner của 26 tenant chuyển sang (đề xuất: user có role cao nhất, tạo sớm nhất – trình danh sách để duyệt,
+  hoặc để trống chờ nội bộ gán); có tạo sẵn uid (bước 2) hay chỉ gắn uid ở lần đăng nhập đầu (khi đó user cũ tạm chưa có `account`,
+  vi phạm quy tắc "user phải có account").
 
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
