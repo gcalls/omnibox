@@ -213,6 +213,10 @@ let pendingWeb: {
   keys: string[];
 }[] = [];
 let gcallsIntegration: { name: string[]; listDomain: string[] }[] = [];
+// SIP (§10.12a/b, P1 bảo lưu → làm 2026-12-11): user-service.sipAccount_<t> → connector SIP (1 host = websocket),
+// account = 1 máy nhánh, users từ agent.idSip cũ (agent 1.0.0 không còn idSip)
+let sipDocs: { t: string; d: Doc }[] = [];
+let sipUsers = new Map<string, string[]>(); // "<t>|<idSip>" → idUser
 let rep: Record<string, number> = {};
 const inc = (k: string, n = 1) => (rep[k] = (rep[k] ?? 0) + n);
 
@@ -294,13 +298,27 @@ registerMapper({
     const us = db("user-service"), tp = db("third-party-service");
     const validUsers = new Set((await db("access-service").coll("user").find({})).map((u) => String(u._id)));
     members = new Map();
+    sipDocs = [];
+    sipUsers = new Map();
     for (const coll of await us.listCollections()) {
       if (!coll.startsWith("agent_") || coll.length <= 6) continue;
-      members.set(
-        coll.slice(6),
-        (await us.coll(coll).find({})).filter((a) => alive(a) && validUsers.has(String(a._id)))
-          .map((a) => String(a._id)).sort(),
-      );
+      const t = coll.slice(6);
+      const live = (await us.coll(coll).find({})).filter((a) => alive(a) && validUsers.has(String(a._id)));
+      members.set(t, live.map((a) => String(a._id)).sort());
+      for (const a of live) {
+        if (!a.idSip) continue;
+        const k = `${t}|${a.idSip}`;
+        sipUsers.set(k, [...(sipUsers.get(k) ?? []), String(a._id)].sort());
+      }
+    }
+    for (const coll of await us.listCollections()) {
+      if (!coll.startsWith("sipAccount_") || coll.length <= 11) continue;
+      const t = coll.slice(11);
+      for (const d of await us.coll(coll).find({})) {
+        if (!alive(d)) inc("sip: đã xoá → bỏ");
+        else if (!members.has(t)) inc("sip: tenant không có agent → bỏ");
+        else sipDocs.push({ t, d });
+      }
     }
     tplById = new Map((await tp.coll("template").find({})).map((t) => [String(t._id), t]));
     epsAll = (await tp.coll("endpoint").find({})).filter(alive);
@@ -700,6 +718,97 @@ registerMapper({
       if (!hooks.has(h.t)) hooks.set(h.t, new Map());
       hooks.get(h.t)!.set(await sha(hook), hook);
       inc(`hook ${h.on}`);
+    }
+
+    // ---- SIP: 1 connector / (tenant, websocket, domain); account = máy nhánh, mật khẩu mã hoá (exposure client)
+    const sipKeys = new Set<string>();
+    const sipGroups = new Map<string, { t: string; ws: string; domain: string; docs: Doc[] }>();
+    for (const { t, d } of sipDocs) {
+      const ws = String(d.websocket ?? "").trim().toLowerCase().replace(/^wss?:\/\//, "");
+      const domain = String(d.domain ?? "").trim().toLowerCase();
+      const g = `${t}|${ws}|${domain}`;
+      if (!sipGroups.has(g)) sipGroups.set(g, { t, ws, domain, docs: [] });
+      sipGroups.get(g)!.docs.push(d);
+    }
+    const assigned = new Set<string>();
+    for (
+      const g of [...sipGroups.values()].sort((a, b) =>
+        `${a.t}${a.ws}${a.domain}`.localeCompare(`${b.t}${b.ws}${b.domain}`)
+      )
+    ) {
+      const key = `sip@${(await sha(`${g.ws}|${g.domain}`)).slice(0, 6)}`;
+      const accounts: Acc[] = [];
+      for (
+        const d of g.docs.sort((a, b) =>
+          String(a.extension).localeCompare(String(b.extension), "en", { numeric: true })
+        )
+      ) {
+        const ext = String(d.extension ?? "").trim();
+        const idk = `sip:${ext}@${g.domain}`;
+        if (sipKeys.has(`${g.t}|${idk}`)) {
+          inc("sip: ⚠ trùng máy nhánh@domain trong tenant → bỏ bản sau");
+          continue;
+        }
+        sipKeys.add(`${g.t}|${idk}`);
+        const users = sipUsers.get(`${g.t}|${d._id}`) ?? [];
+        users.forEach((u) => assigned.add(`${g.t}|${u}`));
+        if (!users.length) inc("sip: account chưa gán agent");
+        if (users.length > 1) inc("sip: ⚠ account dùng chung cho >1 agent");
+        if (!d.password) inc("sip: ⚠ thiếu mật khẩu");
+        const plain = { extension: ext, password: String(d.password ?? "") };
+        accounts.push({
+          id: String(d._id),
+          label: ext,
+          config: { extension: ext, proxy: d.proxy ? String(d.proxy) : null },
+          credentials: { sip: await encAll({ password: plain.password }, `${g.t}|${key}|${d._id}`) },
+          plain,
+          senders: new Set(),
+          users,
+        });
+      }
+      conns.push({
+        key,
+        tenant: g.t,
+        label: "SIP",
+        host: `wss://${g.ws}`,
+        resolved: `wss://${g.ws}`,
+        spec: { from: null, name: "sip", engine: "jssip", provides: ["call"], channels: { call: true } },
+        authProfiles: [{ id: "sip", type: "sip", exposure: "client", parameters: ["password"] }],
+        endpoints: [],
+        links: [],
+        config: { domain: g.domain },
+        accounts,
+        settings: {},
+        pending: null,
+        mergedFrom: g.docs.map((d) => `user-service.sipAccount_${g.t}:${d._id}`).sort(),
+        exact: key,
+        orgKey: `${g.t}|${key}`,
+        owners: new Set(),
+        createdAt: (() => {
+          const v = Math.min(...g.docs.map((d) => Number(d.createdAt) || Infinity));
+          return Number.isFinite(v) ? v : undefined;
+        })(),
+        legacy: legacyRef(g.docs[0], "user-service", `sipAccount_${g.t}`),
+      });
+      inc("sip: connector", 1);
+      inc("sip: account", accounts.length);
+    }
+    for (const [k, us2] of sipUsers) {
+      const [t, idSip] = k.split("|");
+      if (!sipDocs.some((x) => x.t === t && String(x.d._id) === idSip)) {
+        inc("sip: ⚠ agent.idSip trỏ tới account không còn", us2.length);
+      }
+    }
+    for (const [t, m] of members) {
+      if (sipDocs.some((x) => x.t === t)) {
+        inc(
+          "sip: agent chưa có máy nhánh",
+          m.filter((u) => !assigned.has(`${t}|${u}`)).length,
+        );
+      }
+    }
+    for (const t of new Set(sipDocs.map((x) => x.t))) {
+      inc(`sip · ${t} · ${conns.filter((c) => c.tenant === t && c.spec.name === "sip").length} connector`);
     }
 
     // ---- webScan: host trang cũ + domain của GcallsIntegration.json gán chắc chắn

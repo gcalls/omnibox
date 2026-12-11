@@ -36,7 +36,7 @@ const mapper: Mapper = {
         kind: "agentLog",
         _id: `seed-${d._id}`,
         at: Date.UTC(2026, 5, 1),
-        data: { s: 1 },
+        data: { idAgent: String(d._id), status: "online", device: "web", note: null },
       },
     ];
   },

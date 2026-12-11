@@ -1,5 +1,5 @@
 {
-  "dbVersion@1.0.0": "omnibox: <t>_config · <t>_<timeNumber UTC> · global_config · _m/vN/_h · tách tenant theo hậu tố",
+  "dbVersion@1.0.0": "omnibox: <t>_config \u00b7 <t>_<timeNumber UTC> \u00b7 global_config \u00b7 _m/vN/_h \u00b7 t\u00e1ch tenant theo h\u1eadu t\u1ed1",
   "agent@1.0.0": "ab378e8c6a59ba25",
   "role@1.0.0": "2bf36ad69fa23e2b",
   "team@1.0.0": "b8cd18dd4ff57fd4",
@@ -16,5 +16,6 @@
   "connector@0.1.0": "084779fbb1ff5962",
   "integrator@0.2.0": "15e5529a4c7cd4bd",
   "connector@0.2.0": "70da90db6c980253",
-  "integrator@0.3.0": "5356f7d0b4622ef4"
+  "integrator@0.3.0": "5356f7d0b4622ef4",
+  "agentLog@0.2.0": "76e78b7fe94f93a2"
 }

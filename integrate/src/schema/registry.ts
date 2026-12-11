@@ -452,9 +452,26 @@ export const SCHEMAS: Record<string, KindSchema> = {
   },
   agentLog: {
     kind: "agentLog",
-    version: "0.1.0",
-    jsonSchema: loose,
-    changelog: [{ version: "0.1.0", date: "2026-12-10", note: "job đợt – bảo lưu P1" }],
+    version: "0.2.0",
+    jsonSchema: {
+      type: "object",
+      properties: {
+        idAgent: str,
+        status: { type: "string", enum: ["online", "offline", "dnd", "break", "silent"] },
+        device: { type: ["string", "null"], enum: ["web", "mobile", "android", "ios", null] },
+        note: strOrNull,
+      },
+      required: ["idAgent", "status", "device", "note"],
+      additionalProperties: false,
+    },
+    changelog: [
+      { version: "0.1.0", date: "2026-12-10", note: "job đợt – bảo lưu P1" },
+      {
+        version: "0.2.0",
+        date: "2026-12-11",
+        note: "chuyển agentLogs_<cc>: idAgent, status, device, note (chờ duyệt)",
+      },
+    ],
   },
 };
 

@@ -2,6 +2,7 @@ import { deepStrictEqual as eq, ok, strictEqual as is } from "node:assert";
 import { MemoryStore } from "../db/store.ts";
 import { mappers, runMigration } from "./run.ts";
 import "./mappers_p3.ts";
+import "./mappers.ts";
 import type { WriteCtx } from "../db/envelope.ts";
 import { Secrets } from "../crypto.ts";
 
@@ -166,7 +167,20 @@ async function seed2() {
   await tp.coll("hubspot").insertOne({ _id: "H1", idCallcenter: "t1", hapikey: "dead" });
   await tp.coll("mio").insertOne({ _id: "M1", idCallcenter: "t1", client_id: "c", secure_secret: "s" });
   await tp.coll("nhanh").insertOne({ _id: "N1", idCallcenter: "r1Tlh85p@", secretKey: "x" });
-  await us.coll("agent_t1").insertMany([{ _id: "a1" }, { _id: "a2" }]);
+  await us.coll("agent_t1").insertMany([{ _id: "a1", idSip: "S1" }, { _id: "a2", idSip: "S9" }]);
+  await us.coll("sipAccount_t1").insertMany([
+    {
+      _id: "S1",
+      extension: "101",
+      domain: "Pbx.Example",
+      websocket: "ws.example:7444",
+      password: "pw1",
+      proxy: "",
+    },
+    { _id: "S2", extension: "102", domain: "pbx.example", websocket: "ws.example:7444", password: "pw2" },
+    { _id: "S3", extension: "101", domain: "pbx.example", websocket: "ws.example:7444", password: "dup" },
+    { _id: "S4", extension: "103", domain: "pbx.example", websocket: "ws.example:7444", deleted: true },
+  ]);
   await us.coll("agent_r1Tlh85p@").insertOne({ _id: "b1" });
   await ac.coll("user").insertMany([{ _id: "a1" }, { _id: "a2" }, { _id: "b1" }]);
   const db = (n: string) => (n === "third-party-service" ? tp : n === "user-service" ? us : ac);
@@ -244,7 +258,53 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
     (await target.coll("r1Tlh85p@_config").find({ "_m.kind": { $in: ["connector", "integrator"] } })).length,
     0,
   );
+  // SIP: 1 connector (ws + domain), 2 account (S3 trùng 101@domain bị bỏ, S4 đã xoá), users từ agent.idSip
+  const sip = cs.find((c) => c.v1.spec.name === "sip")!.v1;
+  eq([sip.host, sip.config, sip.authProfiles[0].type], [
+    "wss://ws.example:7444",
+    { domain: "pbx.example" },
+    "sip",
+  ]);
+  eq(sip.accounts.map((a: { id: string; users: string[] }) => [a.id, a.users]), [["S1", ["a1"]], ["S2", []]]);
+  ok(String(sip.accounts[0].credentials.sip.password).startsWith("enc:v1:"));
+  ok(!JSON.stringify(sip).includes("pw1"));
+  ok(integ.connectors.includes(cs.find((c) => c.v1.spec.name === "sip")!._m.key));
+  is(r.verify!["sip: ⚠ trùng máy nhánh@domain trong tenant → bỏ bản sau"], 1);
+  is(r.verify!["sip: ⚠ agent.idSip trỏ tới account không còn"], 1);
   const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
   is(again.checksum, r.checksum);
   is(again.noop, r.create);
+});
+
+Deno.test("P1 agentLogs_ → giao dịch agentLog (bỏ agent không có user)", async () => {
+  const us = new MemoryStore(), ac = new MemoryStore(), target = new MemoryStore();
+  await ac.coll("user").insertOne({ _id: "a1" });
+  await us.coll("agentLogs_t1").insertMany([
+    {
+      _id: "L1",
+      idAgent: "a1",
+      status: "online",
+      device: "web",
+      createdAt: Date.UTC(2026, 10, 1),
+      deleted: false,
+      _v: "1.0",
+    },
+    {
+      _id: "L2",
+      idAgent: "zz",
+      status: "offline",
+      device: "ios",
+      createdAt: Date.UTC(2026, 10, 2),
+      deleted: false,
+    },
+  ]);
+  const db = (n: string) => (n === "user-service" ? us : ac);
+  const m = mappers.get("user-service.agentLogs_")!;
+  const r = await runMigration(us, target, m, ctx, { dryRun: false, limits, db });
+  eq(r.rejected, {});
+  is(r.txInserted, 1);
+  const names = (await target.listCollections()).filter((n) => /^t1_\d{9}$/.test(n));
+  const logs = await target.coll(names[0]).find({});
+  eq(logs[0].v1, { idAgent: "a1", status: "online", device: "web", note: null });
+  is(r.verify!["bỏ: agent không có user"], 1);
 });

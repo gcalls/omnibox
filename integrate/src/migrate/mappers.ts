@@ -85,3 +85,42 @@ for (const [prefix, kind] of [["role_", "role"], ["team_", "team"]] as const) {
     },
   });
 }
+
+// ---------------------------------------------------------------- P1 · agentLogs_<cc> → giao dịch kind agentLog
+// (2026-12-11) chỉ ghi thêm vào <cc>_<timeNumber>: _id giữ nguyên, at = createdAt gốc; bỏ _v, deleted (luôn false),
+// updatedAt. Bỏ log của agent không có user (agent "mồ côi" đã xoá). Logic xoá/gộp cũ bỏ – gộp khi đọc.
+const AGENT_STATUS = ["online", "offline", "dnd", "break", "silent"];
+let logRep: Record<string, number> = {};
+const logInc = (k: string, n = 1) => (logRep[k] = (logRep[k] ?? 0) + n);
+registerMapper({
+  source: "user-service.agentLogs_",
+  collections: byPrefix("agentLogs_"),
+  async prepare(db) {
+    logRep = {};
+    validUsers = new Set((await db("access-service").coll("user").find({})).map((u) => String(u._id)));
+  },
+  map(doc, coll): Mapped[] {
+    const tenant = coll.slice("agentLogs_".length);
+    if (doc.deleted === true) return logInc("bỏ: đã xoá"), [];
+    if (validUsers && !validUsers.has(String(doc.idAgent))) return logInc("bỏ: agent không có user"), [];
+    const at = Number(doc.createdAt);
+    if (!AGENT_STATUS.includes(String(doc.status))) logInc("⚠ status lạ");
+    const month = Number.isFinite(at) ? new Date(at).toISOString().slice(0, 7) : "?";
+    logInc(`tháng ${month}`);
+    return [{
+      type: "tx",
+      tenant,
+      kind: "agentLog",
+      _id: String(doc._id),
+      at,
+      data: {
+        idAgent: String(doc.idAgent),
+        status: String(doc.status),
+        device: doc.device == null ? null : String(doc.device),
+        note: typeof doc.note === "string" && doc.note ? doc.note : null,
+      },
+      legacy: legacyRef(doc, "user-service", coll),
+    }];
+  },
+  report: () => ({ ...logRep }),
+});
