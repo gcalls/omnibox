@@ -787,6 +787,35 @@ appId ∈ { omnibox, crm }  – mỗi app có user id riêng, hồ sơ riêng
   hoặc để trống chờ nội bộ gán); có tạo sẵn uid (bước 2) hay chỉ gắn uid ở lần đăng nhập đầu (khi đó user cũ tạm chưa có `account`,
   vi phạm quy tắc "user phải có account").
 
+### 10.14 Lưu lượng tích hợp thực tế qua mobile.gcalls.co (khảo sát 2026-12-11, Cloudflare Logs)
+
+Nguồn: Cloudflare Logs (zone gcalls.co, gói Free) – **chỉ giữ ~30 ngày** (từ ~12/11/2026; truy vấn tối đa 4w4d), không có
+dữ liệu 1 năm. Mỗi truy vấn chỉ xem được 50 dòng mới nhất → đây là **có/không** dùng trong 30 ngày, không phải số đếm đầy đủ.
+Muốn đủ 1 năm cần log máy chủ gốc (mobile.gcalls.co / webservice.gcalls.co) nếu còn.
+
+**mobile.gcalls.co – có lưu lượng 30 ngày:**
+
+| Route | Template cũ → endpoint thấy được |
+|---|---|
+| `POST /integration/:tpl/endpoint/:name` | `zoho`: create_object_zoho, search_contact_zoho (nhiều nhất) · `hubspot`: search_contact, search_company, search_owner, get_owner, search_tickets, get_recent_deals, get_associations_deals, post_engagement · `pancake`: search_contact_pancake, search_order_pancake, get_info_store_pancake · `freshsales`: search_contact_freshsales, get_object_freshsales, create_contact_freshsales · `freshdesk`: get_tickets_freshdesk · `vietguy`: send_sms · `api`: hook_confirmed |
+| `GET /nexmo/inbound-sms` | webhook SMS đến (không xác thực người dùng) |
+| ngoài tích hợp (P5) | `/session`, `/socket.io/`, `/calllog`, `/calllogs/phone/:phone`, `/contacts/search` |
+
+**mobile.gcalls.co – không thấy trong 30 ngày:** `/ua/integration/*`, `/integrator/*`, `/hubspot/*` (route riêng cũ),
+`/vietguy/sms`, `/nhanh/*`, `/sapo/*`, `/mio/*`, `/fpt/*`, `/template*`; `/integration/{pipedrive, zendesk, getfly, pages,
+zohodesk, bitrix*, sapo*, infobip, gapit, 1office, salesforce, odoo}`.
+
+**⚠ webservice.gcalls.co/g/api (gcallsce) cũng phục vụ tích hợp – phải tính khi cutover:**
+`POST /g/api/integrator/search_contact_{pipedrive, zendesk, bitrix}`, `POST /g/api/integration/gosu/endpoint/info_cs`,
+`GET /g/api/integrations/{integrator, templates, endpoints}`, `GET /g/api/hubspot/contact/:id`,
+`GET /g/api/mio/get-investor-by-phone`, `GET /g/api/nexmo/`, `GET /g/api/templates/all`.
+
+**Bao phủ trên integrate.gcalls.co (đề xuất):**
+- Route tương thích `POST /integration/:tpl/endpoint/:name` → tra connector theo tên template cũ (`spec.from` / `mergedFrom`)
+  + tên endpoint cũ (kể cả bản đổi `~k`) → relay `callApi`; giữ tới khi call.gcalls.co và extension dùng hooks mới.
+- `GET /nexmo/inbound-sms` → route công khai, xác thực theo chữ ký / khoá Nexmo, ghi giao dịch `sms`.
+- Nhóm `webservice /g/api/*` (pipedrive, zendesk, bitrix, gosu, mio, hubspot contact) thuộc gcallsce → hỏi lại phạm vi trước P5.
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
