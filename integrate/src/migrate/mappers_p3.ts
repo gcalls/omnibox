@@ -266,22 +266,6 @@ registerMapper({
     }
     const id = String(d._id);
     if (P3_EXCLUDED_INTEGRATORS[id]) return inc("integrator: loại theo p3_exclude (host không còn)"), [];
-    if (
-      t === "r1Tlh85p@" &&
-      /kynaforkids/i.test(
-        JSON.stringify([
-          d.integrator,
-          d.description,
-          d.idTemplate && tplById.get(String(d.idTemplate))?.name,
-        ]),
-      )
-    ) {
-      inc(
-        `dò kynaforkids · ${id.slice(-4)} · template ${
-          d.idTemplate ? tplById.get(String(d.idTemplate))?.name : "–"
-        } · nhóm ${d.integrator ?? "–"}`,
-      );
-    }
 
     const tpl = d.idTemplate ? tplById.get(String(d.idTemplate)) : undefined;
     const oldName = tpl ? String(tpl.name) : String(d.integrator ?? id);
