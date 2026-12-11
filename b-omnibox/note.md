@@ -827,25 +827,10 @@ b-command / b-filter / m-access              b-command / b-filter / m-access
 Tiêu chí thành công: I/O của từng lời gọi giống hệt trước khi đổi.
 ```
 
-**Tiêu chí nghiệm thu (chốt 2026-12-11):** chạy **b-filter-service dưới localhost, KHÔNG sửa code**, đọc Mongo production;
-gọi API của nó và gọi integrate.gcalls.co với **cùng input**, cho **mọi tổng đài**. Mọi request b-filter có response
-→ integrate phải trả **giống hệt** (status + JSON) thì integrate đã đáp ứng. (Phạm vi kiểm thử chỉ là b-filter – đọc.)
-
-```
-requests.jsonl ──► compare-bfilter.mjs ──┬─► A: b-filter-service @ localhost ──► Mongo production (cũ)
- (mọi route ×                            └─► B: integrate.gcalls.co/bfilter  ──► Atlas `omnibox`
-  mọi tổng đài)                          ⇒ summary.md: ✔ 0 lệch = đạt · diff/*.json (không commit)
-```
-
-Các bước:
-1. Kiểm kê route b-filter đọc `user-service` / `third-party-service` / `access-service` (`inventory-services.sh`, §14).
-2. Sinh `requests.jsonl`: mỗi route × mỗi tổng đài, tham số lấy từ dữ liệu thật (id agent, integrator, email…).
-3. integrate mở **cùng đường dẫn, tham số, shape response** của các route đó dưới tiền tố `/bfilter` (khoá nội bộ),
-   dựng shape cũ từ mô hình mới (agent + idSip, integrator + fields giải mã…).
-4. `node scripts/compare-bfilter.mjs requests.jsonl --a http://localhost:<port> --b https://integrate.gcalls.co/bfilter`.
-5. ⚠ Lệch do dữ liệu trôi: Atlas là bản kéo về lúc T, production thay đổi sau T. Chạy so sánh **ngay sau** `mongo-pull` +
-   chuyển đổi; lệch nào do bản ghi có `updatedAt > T` thì kéo lại rồi so lại (không tính là lỗi integrate).
-6. Route chỉ đọc `customer-service` không thuộc phạm vi (b-filter vẫn đọc DB cũ).
+**Tiêu chí nghiệm thu (chốt lại 2026-12-11):** **không sửa b-filter-service**. Chạy nó trên laptop 2 lần với cùng
+checklist API × mọi tổng đài: (A) kết nối **Mongo production**, (B) kết nối **Atlas của integrate** thay cho Mongo production.
+Bỏ qua usecase đụng `customer-service`. Hai report giống nhau ⇒ integrate đáp ứng. Lệch ⇒ chỉnh (hạn chế) cấu trúc dữ liệu
+trên Atlas + mã integrate, **cuốn chiếu từng route** cho tới khi phủ hết b-filter. Cách chạy: §14b.
 
 **Chốt 2026-12-11:** (1) **chuyển TOÀN BỘ tổng đài** (67, không chỉ 26 có tích hợp – thay §5.1); (2) Mongo cũ chỉ whitelist laptop → kéo dữ liệu / kiểm kê chạy **dưới local** theo §14; (3) **`access-service` cũng chuyển** (m-access thôi dùng DB cũ cho callcenter / user / confirm / key / button / endpoint – chuyển đổi theo P2 §10.13).
 
@@ -1039,6 +1024,48 @@ và P3 (`third-party-service.integrator`, gồm SIP) cho toàn bộ tổng đài
 sau khi chốt 2 điểm ở §10.13 (owner của tenant, tạo sẵn uid Firebase).
 
 **Bước 5 – trước khi bật cờ (§10.15)**: chặn ghi ngắn → lặp lại bước 2–4 (đồng bộ phần mới) → bật cờ.
+
+## 14b. Nghiệm thu b-filter-service trên laptop (không sửa b-filter) – 2026-12-11
+
+```
+                 bfilter-requests.jsonl (checklist: mọi API × mọi tổng đài)
+                                │
+          ┌─────────────────────┴──────────────────────┐
+  Lần A: b-filter @ localhost                 Lần B: b-filter @ localhost (cùng mã, chỉ đổi chuỗi kết nối)
+     └─► Mongo production (SRV cũ)               └─► Atlas: DB dạng cũ do integrate DỰNG từ `omnibox`
+  bfilter-run --label prod                     bfilter-run --label integrate
+     └─► bfilter-runs/prod/{out,report.md}       └─► bfilter-runs/integrate/{out,report.md}
+                                └──── bfilter-diff ───► diff-report.md  (✔ 0 lệch trong phạm vi = đạt)
+```
+
+**Điều kiện để phép so có ý nghĩa**
+- ⚠ Trên Atlas hiện có 4 DB cũ là **bản sao thô** → lần B sẽ đạt "giả". Trước lần B phải thay chúng bằng **bản dựng của
+  integrate**: `user-service.{agent_,role_,team_,sipAccount_}<t>`, `third-party-service.{integrator,template,endpoint,…}`,
+  `access-service.{callcenter,user,…}` sinh lại từ `omnibox` (bản chiếu chỉ-đọc, cập nhật khi integrate ghi). Đây là phần
+  "điều chỉnh hạn chế" – mô hình mới trong `omnibox` giữ nguyên; lệch ở đâu sửa bản chiếu / mapper ở đó.
+- Chỉ đổi **chuỗi kết nối** của b-filter (env / file cấu hình), không sửa mã. Nếu b-filter dùng 1 chuỗi cho cả 5 DB thì ở
+  lần B mọi usecase `customer-service` sẽ lỗi – đúng như loại trừ. Nếu cấu hình cho phép chuỗi riêng theo DB thì giữ
+  `customer-service` → production để các usecase join vẫn so được (ghi rõ trong report).
+- ⚠ Driver Mongo của b-filter phải hỗ trợ **MongoDB 8.0** (Atlas). Driver quá cũ → lần B lỗi kết nối, không phải lỗi dữ liệu.
+- ⚠ Dữ liệu trôi: chạy A ngay trước khi kéo dữ liệu (§14 bước 2–4) rồi chạy B ngay sau khi dựng xong; lệch do bản ghi
+  sửa sau mốc kéo thì kéo lại, không tính lỗi.
+
+**Các bước trên laptop** (trong `~/gcalls/omnibox/b-omnibox`)
+1. Chạy b-filter-service local, trỏ Mongo production (cách cấu hình theo README / `config/mongodb.js` của b-filter, không sửa mã).
+2. Lập **checklist** + **input cho mọi tổng đài** – dùng Claude Code tại `~/gcalls` với prompt:
+   > Đọc mã `b-filter-service` (route, `config/mongodb.js`, `model/*Service.js`). Lập `bfilter-checklist.md`: mỗi API
+   > (method, path, query/body, DB + collection đụng tới, có đụng `customer-service` không). Rồi viết
+   > `b-omnibox/bfilter-requests.jsonl` theo định dạng ở đầu `scripts/bfilter-run.mjs` (`id, route, tenant, method, path,
+   > query, body, headers, db`): với **mỗi tổng đài** trong `access-service.callcenter` của Mongo production
+   > (`MONGO_SRV_LEGACY`, chỉ đọc), mỗi API ít nhất 1 request với tham số thật (id agent / role / team / sip / integrator,
+   > email user, tên template, endpoint…) + 1 request tham số không tồn tại. Không in mật khẩu / token ra màn hình.
+   Gửi lại `bfilter-checklist.md` (không gửi `bfilter-requests.jsonl` nếu chứa email/số điện thoại).
+3. Lần A: `node scripts/bfilter-run.mjs bfilter-requests.jsonl --base http://localhost:<port> --label prod`.
+4. Đổi chuỗi kết nối của b-filter sang Atlas (`MONGO_SRV` trong 1config), khởi động lại; lần B:
+   `node scripts/bfilter-run.mjs bfilter-requests.jsonl --base http://localhost:<port> --label integrate`.
+5. `node scripts/bfilter-diff.mjs prod integrate` → dán `bfilter-runs/prod/report.md`, `bfilter-runs/integrate/report.md`,
+   `bfilter-runs/diff-report.md` cho Claude (chỉ số đếm + đường dẫn trường lệch, không có dữ liệu khách).
+6. Claude sửa bản chiếu / mapper trên integrate cho các route ✘ → chạy lại 4–5 → lặp tới khi ✔ toàn bộ route trong phạm vi.
 
 ---
 

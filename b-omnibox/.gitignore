@@ -4,7 +4,7 @@ node_modules/
 *.log
 mongo-schema*.md
 dump/
-compare-out/
+bfilter-runs/
 mongo-manifest.json
-requests.jsonl
+bfilter-requests.jsonl
 inventory-services.md
