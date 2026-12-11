@@ -732,6 +732,20 @@ Tenant ─┬─ integrator A ◀── user 1, user 2     (1 user kích hoạt 
 | Đã ghi Mongo | `global_config`: template `bitrix24@1.0.0` (16 REST method, dựng tay `src/migrate/templates/`), schema `template@0`, `integrator@0` |
 | ⚠ Việc mở trước P5 | Backup có **69** tổng đài có cuộc gọi, mới chuyển 26 (có tích hợp). ~43 tổng đài còn hoạt động (vd. IdLblN-9n, cqHAFmjCc, dTTpR9iaC…) chưa có agent/role/team trên omnibox |
 
+#### 10.12b Định nghĩa lại (chốt 2026-12-11) – thay phần mâu thuẫn ở 10.12 / 10.12a
+
+| Khái niệm | Chốt |
+|---|---|
+| **Connector** | Proxy **phía server Omnibox tới đúng 1 host**; mọi endpoint (có/không xác thực) và mọi **link** (url mở tab) phải khai báo ở connector. Trình duyệt / custom JS **không** dùng url trực tiếp |
+| **authProfiles** | Connector khai báo nhiều hồ sơ xác thực, **mỗi endpoint chọn 1** (`auth: <id>`, mặc định `none`): `none` · `basic` (danh sách user/mật khẩu) · `apiKey` · `bearer` · `oauth2` (authorization_code / client_credentials / password; `tokenUrl` có thể ở host khác = SSO trung gian) · `tokenEndpoint` (đăng nhập kiểu riêng: request → extract → inject) · `signature` (md5/sha256) · `sip` (ngoại lệ duy nhất credential xuống trình duyệt – JsSIP). Credential của account chia theo hồ sơ, mã hoá; token mới + `expiresAt` ghi lại ngay (refresh token xoay vòng). Dữ liệu chuyển: `legacy` (tái hiện engine cũ: `parameters` + endpoint auth + `get_token_fields`) cho tới khi dựng tay từng template |
+| Làm mới token | `lazy` (mặc định: < 5 phút hết hạn hoặc 401) · `cron` → ⏳ **1 job Cloud Scheduler gọi `/jobs/auth-refresh` mỗi giờ – làm SAU, khi test tới tích hợp cần nó** |
+| **Hook** | = **trigger** (callStarted · callEnded · incoming · smsSent · phonepad · iframeLoaded) + **actions[]**: `call` · `sms` · `iframe.open` (nút dùng icon scan, cạnh ô nhập số; chỉ bật khi integrator có custom JS render iframe) · `newTab` (mở `connector.links`, biến mẫu `{{phone}}`…, không `eval`) · `callApi` (gọi endpoint của connector qua relay từ trình duyệt) |
+| **iframe** | Giữ tên `iframe` (`tabs[]`: label, uses, script, layout, `legacySteps` = dataFunction/handleCreate/handleTicket cũ chờ chuyển sang custom JS) |
+| **webScan** | Thay `GcallsIntegration.json` + `renderTooltip.js`, khai báo trong integrator (hosts, paths, selectors, markClass, autoDetect, actions, userInfo) – **chỉ lưu dữ liệu**; refactor chrome extension **tạm hoãn** |
+| Custom Callbox (mã cứng trong callbox) | Thế hệ 1 của framework; call.gcalls.co phải nâng cấp để chạy theo cấu hình từ integrate.gcalls.co, không deploy lại khi đổi tích hợp |
+| **gcallsce** | Là 1 **template** để tạo connector tới `api.gcalls.co` (ghi/đọc dữ liệu gcallsce như mọi connector khác; không bắt buộc) – template dựng sau khi gcallsce sẵn sàng |
+| Chrome extension | ⏸ tạm hoãn. Rủi ro đã ghi: phụ thuộc socket.io mobile.gcalls.co, URL JSON viết cứng (DigitalOcean), listener `message` không kiểm tra origin (lộ token), mã thử `onbeforeunload` |
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
