@@ -29,7 +29,7 @@ on:
       task:
         description: 'deploy = luồng của nhánh; inspect = đọc schema (chỉ đọc); migrate = chuyển dữ liệu; orphans = agent không có user (--apply để xoá)'
         type: choice
-        options: [deploy, inspect, migrate, orphans, schema-sync, explain, p3-report, p3-plan, p3-providers, p3-health, p3-list, p3-steps]
+        options: [deploy, inspect, migrate, orphans, schema-sync, explain, p3-report, p3-plan, p3-providers, p3-health, p3-list, p3-steps, p3-sip]
         default: deploy
       args:
         description: 'inspect: --db user-service --prefix agent_ | migrate: --source <db.collection> [--tenant x] [--dry-run]'
@@ -177,7 +177,7 @@ jobs:
   # ============================== khi cần: đọc schema / chuyển dữ liệu (máy local không vào được Atlas) ==============================
   data:
     name: ${{ inputs.task }} (${{ inputs.args }})
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["inspect","migrate","orphans","schema-sync","explain","p3-report","p3-plan","p3-providers","p3-health","p3-list","p3-steps"]'), inputs.task)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["inspect","migrate","orphans","schema-sync","explain","p3-report","p3-plan","p3-providers","p3-health","p3-list","p3-steps","p3-sip"]'), inputs.task)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -194,7 +194,7 @@ jobs:
           MONGO_SLOW_MS: '5000'   # runner GitHub ở xa Atlas (~220 ms/lượt) – chỉ log thao tác thật sự chậm
         run: |
           read -ra argv <<< "$ARGS"
-          script="scripts/$TASK.ts"; case "$TASK" in migrate|inspect|orphans|schema-sync|explain|p3-report|p3-plan|p3-providers|p3-health|p3-list|p3-steps) ;; *) exit 2 ;; esac
+          script="scripts/$TASK.ts"; case "$TASK" in migrate|inspect|orphans|schema-sync|explain|p3-report|p3-plan|p3-providers|p3-health|p3-list|p3-steps|p3-sip) ;; *) exit 2 ;; esac
           deno run -A --env-file=.env "$script" "${argv[@]}" | tee /tmp/out.md
           { echo "### integrate $TASK $ARGS"; echo; cat /tmp/out.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v5
