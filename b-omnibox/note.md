@@ -834,7 +834,7 @@ Cần làm (đề xuất, chờ chốt):
 3. **Shadow**: service vẫn dùng Mongo cũ nhưng gọi song song integrate, so sánh + ghi diff → đạt 0 diff mới bật cờ chuyển.
 4. Ghi (b-command): sau khi bật cờ chỉ ghi qua integrate; integrate phát lại sự kiện cũ (`agentUpdated`, `integratorChanged`…) cho bên tiêu thụ.
 5. Ngay trước khi bật: chặn ghi ngắn → đồng bộ phần phát sinh sau 2026-12-08 → bật cờ → giữ DB cũ chỉ-đọc để quay lại.
-⚠ Atlas chỉ có **26/67 tổng đài** (§5.1) – 41 tổng đài còn lại vẫn cần user-service: chuyển nốt hoặc bật cờ theo từng tổng đài.
+**Chốt 2026-12-11:** (1) **chuyển TOÀN BỘ tổng đài** (67, không chỉ 26 có tích hợp – thay §5.1); (2) Mongo cũ chỉ whitelist laptop → kéo dữ liệu / kiểm kê chạy **dưới local** theo §14; (3) **`access-service` cũng chuyển** (m-access thôi dùng DB cũ cho callcenter / user / confirm / key / button / endpoint – chuyển đổi theo P2 §10.13).
 
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
@@ -986,6 +986,46 @@ Keycloak sau này chỉ là sửa `v1.auth` của `kind: callcenter` + khai báo
   (3) `tenantAuthSet` đặt `enabled: true`. Tắt / đổi realm: làm ngược lại, user không đổi.
 - **Giai đoạn đầu (P0–P5) chỉ dùng email link**: chưa cần Identity Platform, chưa cần biết Keycloak chạy ở máy chủ nào
   khi không dùng máy chủ gcallsce. Cần: thêm `call.gcalls.co` vào Authorized domains, cấu hình mẫu email gửi link.
+
+## 14. Chạy dưới local (laptop – Mongo cũ chỉ whitelist IP laptop) – 2026-12-11
+
+Cần: `mongosh`, MongoDB Database Tools (`mongodump`, `mongorestore`), `gpg`, `node`, Docker (hoặc `mongod` 5.0), mã nguồn
+`~/gcalls/{m-access-service,b-filter-service,b-command-service}`. Passphrase 1config đặt vào `ONECONFIG_GPG_PASSPHRASE`.
+Không commit dump / file đã giải mã; các script tự dọn thư mục tạm.
+
+```
+laptop ──mongodump (chỉ đọc)──► Mongo cũ (Bizfly, 4 DB) 
+   │  mongorestore
+   ▼
+mongod local :27099 ──mongo-stage (omx__*)──► mongorestore --drop ──► Atlas (4 DB gốc) ──CI migrate──► Atlas `omnibox`
+```
+
+**Bước 1 – kiểm kê 3 service** (gửi kết quả cho Claude để lập API nội bộ dạng cũ, §10.15):
+```bash
+cd ~/gcalls/omnibox/b-omnibox
+bash scripts/inventory-services.sh ~/gcalls > inventory-services.md   # chuỗi giống bí mật đã che
+```
+
+**Bước 2 – kéo bản mới của Mongo cũ về local** (toàn bộ tổng đài, không lấy `customer-service`):
+```bash
+docker run -d --name omx-local -p 127.0.0.1:27099:27017 mongo:5.0      # hoặc mongod 5.0 --port 27099
+bash scripts/mongo-pull.sh                                             # mongodump Mongo cũ → mongod local
+```
+
+**Bước 3 – thử dung lượng / số collection, rồi đẩy lên Atlas**:
+```bash
+NOW=now AGENTLOG_DAYS=0 bash scripts/mongo-migrate.sh --stage-only --all-tenants   # chỉ dựng omx__* + manifest
+NOW=now AGENTLOG_DAYS=0 bash scripts/mongo-migrate.sh --all-tenants --drop          # thay 4 DB cũ trên Atlas
+```
+- `AGENTLOG_DAYS=0`: bỏ `agentLogs_*` (agentLog làm sau – §10.12b) để không vượt **500 collection** của Atlas Free
+  (script dừng nếu tổng > 480, tính cả DB `omnibox`).
+- Xong: cập nhật `1config/mongo/manifest.json` bằng `mongo-manifest.json` vừa sinh, mã hoá lại `1config.tar.gpg`.
+
+**Bước 4 – chuyển đổi sang `omnibox` (CI, như cũ)**: chạy lại `migrate` P1 (`user-service.agent_`, `role_`, `team_`)
+và P3 (`third-party-service.integrator`, gồm SIP) cho toàn bộ tổng đài → schema-sync → explain. P2 (`access-service`)
+sau khi chốt 2 điểm ở §10.13 (owner của tenant, tạo sẵn uid Firebase).
+
+**Bước 5 – trước khi bật cờ (§10.15)**: chặn ghi ngắn → lặp lại bước 2–4 (đồng bộ phần mới) → bật cờ.
 
 ---
 

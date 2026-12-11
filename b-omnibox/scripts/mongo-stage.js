@@ -1,11 +1,14 @@
 // mongosh – CHỈ chạy trên bản Mongo nguồn chạy local (vd. mongod 5.0 trên bản copy backup), vì script GHI DB tạm.
 // Dựng DB tạm `omx__<db>` chứa đúng các document cần chuyển sang Atlas cho b-omnibox, kèm đủ index của collection gốc.
-//   TENANTS_FILE=1config/mongo/tenants.json [AGENTLOG_DAYS=30] \
+//   TENANTS=all | TENANTS_FILE=1config/mongo/tenants.json   [AGENTLOG_DAYS=30 (0 = bỏ agentLogs)] [NOW=now] \
 //     mongosh "mongodb://127.0.0.1:27099/?directConnection=true" --quiet --file scripts/mongo-stage.js
 // Phạm vi: xem note.md §5 (đã chốt 2026-12-08).
+// 2026-12-11: chốt chuyển TOÀN BỘ tổng đài (TENANTS=all = mọi _id trong access-service.callcenter);
+// TENANTS_FILE giữ cho cách cũ (26 tổng đài có tích hợp).
 const TENANTS_FILE = process.env.TENANTS_FILE;
-if (!TENANTS_FILE) throw new Error('Thiếu TENANTS_FILE');
-const T = JSON.parse(fs.readFileSync(TENANTS_FILE, 'utf8')); // idCallcenter của các tổng đài có tích hợp
+const T = process.env.TENANTS === 'all'
+	? db.getSiblingDB('access-service').getCollection('callcenter').distinct('_id').map(String)
+	: TENANTS_FILE ? JSON.parse(fs.readFileSync(TENANTS_FILE, 'utf8')) : (() => { throw new Error('Thiếu TENANTS=all hoặc TENANTS_FILE'); })();
 const AGENTLOG_DAYS = Number(process.env.AGENTLOG_DAYS || 30);
 const PFX = process.env.STAGE_PREFIX || 'omx__';
 const DAY = 86400000;
@@ -14,8 +17,9 @@ const inT = { idCallcenter: { $in: T } };
 // Mốc "hiện tại" = activity mới nhất trong dữ liệu nguồn (không dùng giờ máy, vì backup có thể cũ)
 const cs = db.getSiblingDB('customer-service');
 const csNames = new Set(cs.getCollectionNames());
-let NOW = 0;
-for (const t of T) {
+// NOW=now: nguồn là bản dump mới của Mongo cũ (không kèm customer-service) → lấy giờ máy
+let NOW = process.env.NOW === 'now' ? Date.now() : 0;
+for (const t of NOW ? [] : T) {
 	if (!csNames.has(`activity_${t}`)) continue;
 	const d = cs.getCollection(`activity_${t}`).find({ createdAt: { $type: 'number' } }, { createdAt: 1 }).sort({ createdAt: -1 }).limit(1).toArray()[0];
 	if (d && d.createdAt > NOW) NOW = d.createdAt;
@@ -46,7 +50,7 @@ add('record-service', 'pbx', {});
 // B – theo tổng đài, lấy hết
 for (const p of ['agent_', 'sipAccount_', 'role_', 'team_']) per('user-service', p);
 // C – nặng, lấy một phần
-per('user-service', 'agentLogs_', () => ({ createdAt: { $gte: NOW - AGENTLOG_DAYS * DAY } }));
+if (AGENTLOG_DAYS > 0) per('user-service', 'agentLogs_', () => ({ createdAt: { $gte: NOW - AGENTLOG_DAYS * DAY } }));
 // Không chuyển: customer-service.* , access-service.{flowid,sip_tracking,_probe*,_distributed_job_leases},
 // record-service._distributed_job_leases, user-service.{domain,pbx} (bản cũ, không code nào dùng)
 
