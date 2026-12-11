@@ -180,6 +180,7 @@ async function seed2() {
     { _id: "S2", extension: "102", domain: "pbx.example", websocket: "ws.example:7444", password: "pw2" },
     { _id: "S3", extension: "101", domain: "pbx.example", websocket: "ws.example:7444", password: "dup" },
     { _id: "S4", extension: "103", domain: "pbx.example", websocket: "ws.example:7444", deleted: true },
+    { _id: "S5", extension: "", domain: "other.example", websocket: "ws.example:7444", password: "pw5" },
   ]);
   await us.coll("agent_r1Tlh85p@").insertOne({ _id: "b1" });
   await ac.coll("user").insertMany([{ _id: "a1" }, { _id: "a2" }, { _id: "b1" }]);
@@ -259,7 +260,11 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
     0,
   );
   // SIP: 1 connector (ws + domain), 2 account (S3 trùng 101@domain bị bỏ, S4 đã xoá), users từ agent.idSip
-  const sip = cs.find((c) => c.v1.spec.name === "sip")!.v1;
+  const sips = cs.filter((c) => c.v1.spec.name === "sip");
+  is(sips.length, 2); // 1 domain = 1 connector
+  const sip = sips.find((c) => c.v1.config.domain === "pbx.example")!.v1;
+  eq(sips.find((c) => c.v1.config.domain === "other.example")!.v1.accounts[0].config.extension, ""); // rỗng vẫn hợp lệ
+  eq(sip.accounts.map((a: { shareable: boolean }) => a.shareable), [false, false]);
   eq([sip.host, sip.config, sip.authProfiles[0].type], [
     "wss://ws.example:7444",
     { domain: "pbx.example" },
@@ -269,6 +274,13 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
   ok(String(sip.accounts[0].credentials.sip.password).startsWith("enc:v1:"));
   ok(!JSON.stringify(sip).includes("pw1"));
   ok(integ.connectors.includes(cs.find((c) => c.v1.spec.name === "sip")!._m.key));
+  // shareable = false mà gán 2 user → bị chặn
+  const { checkKind } = await import("../schema/registry.ts");
+  const bad = structuredClone(sip);
+  bad.accounts[0].users = ["a1", "a2"];
+  ok(checkKind("connector", bad).some((e) => e.includes("shareable")));
+  delete bad.accounts[1].config.extension;
+  ok(checkKind("connector", bad).some((e) => e.includes("extension")));
   is(r.verify!["sip: ⚠ trùng máy nhánh@domain trong tenant → bỏ bản sau"], 1);
   is(r.verify!["sip: ⚠ agent.idSip trỏ tới account không còn"], 1);
   const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });

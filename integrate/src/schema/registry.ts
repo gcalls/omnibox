@@ -24,6 +24,8 @@ export interface KindSchema {
   /** schema của payload v<MAJOR> */
   jsonSchema: JsonSchema;
   changelog: { version: string; date: string; note: string }[];
+  /** ràng buộc nghiệp vụ JSON Schema tối giản không diễn tả được (chạy sau validate) */
+  rules?: (v: Record<string, unknown>, path: string) => string[];
 }
 
 const num = { type: "number" }, str = { type: "string" }, bool = { type: "boolean" };
@@ -206,7 +208,7 @@ export const SCHEMAS: Record<string, KindSchema> = {
   // §10.12b (chốt 2026-12-11): connector = proxy phía server tới ĐÚNG 1 host; mỗi endpoint chọn 1 hồ sơ xác thực
   connector: {
     kind: "connector",
-    version: "0.2.0",
+    version: "0.3.0",
     jsonSchema: {
       type: "object",
       properties: {
@@ -288,8 +290,9 @@ export const SCHEMAS: Record<string, KindSchema> = {
               credentials: loose, // { <id hồ sơ>: { tên: "enc:v1:…" } }
               senders: strArr,
               users: strArr, // "*" = mọi member
+              shareable: bool, // cho phép gán >1 user – mặc định false khi khởi tạo, bật mới có hiệu lực
             },
-            required: ["id", "config", "credentials", "senders", "users"],
+            required: ["id", "config", "credentials", "senders", "users", "shareable"],
             additionalProperties: false,
           },
         },
@@ -320,7 +323,37 @@ export const SCHEMAS: Record<string, KindSchema> = {
         date: "2026-12-11",
         note: "1 host, authProfiles, endpoint.path + auth, links (§10.12b)",
       },
+      {
+        version: "0.3.0",
+        date: "2026-12-11",
+        note:
+          "account.shareable; SIP: 1 domain = 1 connector, account.config.extension bắt buộc (cho phép rỗng)",
+      },
     ],
+    rules: (v, path) => {
+      const errs: string[] = [];
+      const accs = (v.accounts ?? []) as {
+        id: string;
+        users?: string[];
+        shareable?: boolean;
+        config?: Record<string, unknown>;
+      }[];
+      const isSip = ((v.authProfiles ?? []) as { type?: string }[]).some((p) => p.type === "sip");
+      accs.forEach((a, i) => {
+        if (!a.shareable && (a.users ?? []).length > 1) {
+          errs.push(`${path}.accounts[${i}]: gán ${a.users!.length} user nhưng shareable = false`);
+        }
+        if (isSip && typeof a.config?.extension !== "string") {
+          errs.push(
+            `${path}.accounts[${i}].config.extension: SIP bắt buộc có máy nhánh (chuỗi, cho phép rỗng)`,
+          );
+        }
+      });
+      if (isSip && typeof (v.config as Record<string, unknown> | undefined)?.domain !== "string") {
+        errs.push(`${path}.config.domain: connector SIP bắt buộc có domain (1 domain = 1 connector)`);
+      }
+      return errs;
+    },
   },
   integrator: {
     kind: "integrator",
@@ -486,6 +519,13 @@ export function schemaOf(kind: string): KindSchema {
 
 /** khoá payload theo MAJOR: 1.x → "v1"; 0.x dùng "v1" (chưa ổn định nhưng cùng khoá để không phải đổi tên khi lên 1.0.0) */
 export const payloadKey = (s: KindSchema) => `v${Math.max(1, major(s.version))}`;
+
+/** validate theo jsonSchema + rules nghiệp vụ của kind */
+export function checkKind(kind: string, value: Record<string, unknown>): string[] {
+  const s = schemaOf(kind), path = payloadKey(s);
+  const errs = validate(value, s.jsonSchema, path);
+  return errs.length || !s.rules ? errs : s.rules(value, path);
+}
 
 /** kiểm tra kiểu theo jsonSchema (tối giản: type, required, properties, items, additionalProperties, enum) */
 export function validate(value: unknown, schema: JsonSchema, path = "v1"): string[] {

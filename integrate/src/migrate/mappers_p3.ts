@@ -720,15 +720,25 @@ registerMapper({
       inc(`hook ${h.on}`);
     }
 
-    // ---- SIP: 1 connector / (tenant, websocket, domain); account = máy nhánh, mật khẩu mã hoá (exposure client)
+    // ---- SIP (chốt 2026-12-11): 1 SIP domain = 1 connector (1 tenant có thể dùng nhiều domain);
+    // host = websocket (domain có >1 websocket → lấy websocket nhiều account nhất, báo ⚠); account = máy nhánh
     const sipKeys = new Set<string>();
     const sipGroups = new Map<string, { t: string; ws: string; domain: string; docs: Doc[] }>();
     for (const { t, d } of sipDocs) {
-      const ws = String(d.websocket ?? "").trim().toLowerCase().replace(/^wss?:\/\//, "");
       const domain = String(d.domain ?? "").trim().toLowerCase();
-      const g = `${t}|${ws}|${domain}`;
-      if (!sipGroups.has(g)) sipGroups.set(g, { t, ws, domain, docs: [] });
+      const g = `${t}|${domain}`;
+      if (!sipGroups.has(g)) sipGroups.set(g, { t, ws: "", domain, docs: [] });
       sipGroups.get(g)!.docs.push(d);
+    }
+    for (const g of sipGroups.values()) {
+      const n = new Map<string, number>();
+      for (const d of g.docs) {
+        const ws = String(d.websocket ?? "").trim().toLowerCase().replace(/^wss?:\/\//, "");
+        n.set(ws, (n.get(ws) ?? 0) + 1);
+      }
+      g.ws = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+      if (n.size > 1) inc("sip: ⚠ 1 domain dùng >1 websocket (lấy websocket phổ biến nhất)");
+      if (!g.domain) inc("sip: ⚠ account thiếu domain", g.docs.length);
     }
     const assigned = new Set<string>();
     for (
@@ -736,7 +746,7 @@ registerMapper({
         `${a.t}${a.ws}${a.domain}`.localeCompare(`${b.t}${b.ws}${b.domain}`)
       )
     ) {
-      const key = `sip@${(await sha(`${g.ws}|${g.domain}`)).slice(0, 6)}`;
+      const key = `sip@${(await sha(g.domain)).slice(0, 6)}`;
       const accounts: Acc[] = [];
       for (
         const d of g.docs.sort((a, b) =>
@@ -753,7 +763,7 @@ registerMapper({
         const users = sipUsers.get(`${g.t}|${d._id}`) ?? [];
         users.forEach((u) => assigned.add(`${g.t}|${u}`));
         if (!users.length) inc("sip: account chưa gán agent");
-        if (users.length > 1) inc("sip: ⚠ account dùng chung cho >1 agent");
+        if (users.length > 1) inc("sip: account dùng chung >1 agent → shareable = true");
         if (!d.password) inc("sip: ⚠ thiếu mật khẩu");
         const plain = { extension: ext, password: String(d.password ?? "") };
         accounts.push({
@@ -773,7 +783,15 @@ registerMapper({
         host: `wss://${g.ws}`,
         resolved: `wss://${g.ws}`,
         spec: { from: null, name: "sip", engine: "jssip", provides: ["call"], channels: { call: true } },
-        authProfiles: [{ id: "sip", type: "sip", exposure: "client", parameters: ["password"] }],
+        authProfiles: [{
+          id: "sip",
+          type: "sip",
+          // trường nhập của mỗi account: máy nhánh bắt buộc có (cho phép rỗng), mật khẩu bí mật giao xuống trình duyệt
+          fields: [
+            { name: "extension", in: "config", required: true, allowEmpty: true, secret: false },
+            { name: "password", in: "credentials", required: false, secret: true, exposure: "client" },
+          ],
+        }],
         endpoints: [],
         links: [],
         config: { domain: g.domain },
@@ -908,6 +926,8 @@ registerMapper({
             credentials: a.credentials,
             senders: [...a.senders].sort(),
             users: a.users,
+            // gán >1 user chỉ khi bật; dữ liệu cũ đang dùng chung thì giữ bật để không đổi hành vi
+            shareable: a.users.length > 1,
           })),
           settings: c.settings,
           overrides: {},

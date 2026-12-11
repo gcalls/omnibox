@@ -4,7 +4,7 @@
 //  - Giao dịch (<t>_<timeNumber>): chỉ insert, _id cố định → chạy lại không ghi trùng.
 import { type Doc, DuplicateKeyError, type Store } from "./store.ts";
 import { configColl, PRE_EPOCH, timeNumber, txColl } from "./naming.ts";
-import { bucketOf, payloadKey, schemaOf, validate } from "../schema/registry.ts";
+import { bucketOf, checkKind, payloadKey, schemaOf } from "../schema/registry.ts";
 
 /** nguồn gốc bản ghi DB cũ – chỉ có với dữ liệu chuyển sang, doc mới = null (khoá luôn có – §10.2) */
 export interface LegacyRef {
@@ -113,7 +113,7 @@ export async function upsertByKey(
   for (let attempt = 0; attempt < 5; attempt++) {
     const cur = (await c.findOne({ "_m.kind": kind, "_m.key": key })) as Envelope | null;
     if (!cur) {
-      const errs = validate(data, sch.jsonSchema, ver);
+      const errs = checkKind(kind, data);
       if (errs.length) {
         throw new Error(`${kind}/${key} sai schema ${sch.version}: ${errs.slice(0, 5).join("; ")}`);
       }
@@ -172,7 +172,7 @@ export async function upsertByKey(
     }
     if (!changed.length && !archiveChange && !metaChanged.length) return { op: "noop", doc: cur };
     const merged = opts.replace ? { ...data } : { ...prev, ...data };
-    const errs = validate(merged, sch.jsonSchema, ver);
+    const errs = checkKind(kind, merged);
     if (errs.length) {
       throw new Error(`${kind}/${key} sai schema ${sch.version}: ${errs.slice(0, 5).join("; ")}`);
     }

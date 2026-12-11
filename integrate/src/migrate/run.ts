@@ -4,7 +4,7 @@
 import type { Doc, Store } from "../db/store.ts";
 import { configColl } from "../db/naming.ts";
 import { appendTx, type LegacyRef, type TxInput, upsertByKey, type WriteCtx } from "../db/envelope.ts";
-import { payloadKey, schemaOf, validate } from "../schema/registry.ts";
+import { checkKind } from "../schema/registry.ts";
 
 /** Một bản ghi cũ ánh xạ thành 0..n thực thể đích */
 export type Mapped =
@@ -111,7 +111,7 @@ export async function runMigration(
   // cổng chất lượng: payload phải đúng schema của kind (§10.9) – sai thì loại, không làm hỏng cả lượt
   const gate = (out: Mapped[]) => {
     for (const m of out.filter((m) => !opts.tenant || m.tenant === opts.tenant)) {
-      const reasons = validate(m.data, schemaOf(m.kind).jsonSchema, payloadKey(schemaOf(m.kind)));
+      const reasons = checkKind(m.kind, m.data);
       if (m.type === "tx" && !(Number.isFinite(m.at) && m.at > 0)) {
         reasons.push("at: thời điểm không hợp lệ");
       }
