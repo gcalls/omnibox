@@ -16,6 +16,13 @@ const ctx: WriteCtx = {
 const limits = { maxDocs: 1000, maxBytes: 1e9 };
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 Deno.env.set("ENCRYPTION_KEY", KEY);
+Deno.env.set(
+  "P3_GCALLS_INTEGRATION_JSON",
+  JSON.stringify([
+    { name: ["kynaforkids"], listDomain: ["admin.kyna.example"] },
+    { name: ["freshdesk"], listDomain: ["acme.freshdesk.com", "khac.freshdesk.com"] },
+  ]),
+);
 
 Deno.test("P3 template dựng tay: bitrix24 hợp lệ schema, alias theo nguồn, đánh dấu eol", async () => {
   const target = new MemoryStore();
@@ -131,7 +138,7 @@ async function seed2() {
       idTemplate: "T3",
       fields: { client_id: "c", client_secret: "s", refresh_token: "r" },
     },
-    { _id: "U1", idCallcenter: "t1", idTemplate: "T9" }, // custom callbox, không host
+    { _id: "U1", idCallcenter: "t1", idTemplate: "T9", host: "https://admin.kyna.example" }, // chỉ whitelist
     {
       _id: "Q1",
       idCallcenter: "t1",
@@ -218,18 +225,20 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
   const integ = (await target.coll("t1_config").findOne({ "_m.kind": "integrator" }))!.v1;
   eq(integ.members, ["a1", "a2"]);
   ok(!integ.connectors.includes("U1")); // custom callbox không phải connector
-  const tabU = integ.iframe.tabs.find((t: { legacySteps: { customCallbox?: string } }) =>
-    t.legacySteps.customCallbox
-  );
-  eq([tabU.legacySteps.customCallbox, tabU.uses], ["kynaforkids", []]);
+  // kynaforkids: chỉ whitelist website → webScan, không tab
+  is(integ.iframe.tabs.filter((t: { uses: string[] }) => !t.uses.length).length, 0);
+  // các mục chỉ whitelist (không selector) gộp thành 1 mục, hosts = hợp
+  const wsU = integ.webScan.find((w: { hosts: string[] }) => w.hosts.includes("admin.kyna.example"));
+  eq([wsU.selectors, wsU.hosts.includes("b.example.com")], [[], true]);
   const tabFd = integ.iframe.tabs.find((t: { uses: string[] }) => t.uses.includes("I1"));
   ok(tabFd.legacySteps.dataFunction);
   const start = integ.hooks.find((h: { trigger: { on: string } }) => h.trigger.on === "callStarted");
   eq([start.trigger.delayMs, start.actions[0].type, start.actions[0].link], [2000, "newTab", "quickOpen"]);
   const end = integ.hooks.find((h: { trigger: { on: string } }) => h.trigger.on === "callEnded");
   eq([end.actions[0].type, end.actions[0].endpoint], ["callApi", "send_sms"]);
-  eq(integ.webScan[0].selectors, [".phone", "input[name=tel]"]);
-  eq(integ.webScan[0].hosts, ["a.example.com"]);
+  const wsFd = integ.webScan.find((w: { id: string }) => w.id === "I1");
+  eq(wsFd.selectors, [".phone", "input[name=tel]"]);
+  eq(wsFd.hosts, ["a.example.com", "acme.freshdesk.com"]); // brand dùng chung: chỉ domain trùng host API, không lấy khac.freshdesk.com
   // r1Tlh85p@: nhanh bị loại → không có gì
   is(
     (await target.coll("r1Tlh85p@_config").find({ "_m.kind": { $in: ["connector", "integrator"] } })).length,

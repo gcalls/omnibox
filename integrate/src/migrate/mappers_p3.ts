@@ -201,8 +201,18 @@ let ownerConns = new Map<string, string[]>(); // id integrator cũ → key conne
 let tabs = new Map<string, Map<string, Tab>>();
 let pendingTabs: { t: string; owner: string; label: string; oldName: string; d: Doc }[] = [];
 let pendingHooks: PendingHook[] = [];
-let webScans = new Map<string, Map<string, Record<string, unknown>>>();
 let provs: { coll: string; d: Doc }[] = [];
+// webScan (§10.12b): whitelist website + luật tìm số – thay GcallsIntegration.json + renderTooltip.js
+let pendingWeb: {
+  t: string;
+  owner: string;
+  oldName: string;
+  wl: string | null;
+  rt: Record<string, unknown>[];
+  userInfo: unknown;
+  keys: string[];
+}[] = [];
+let gcallsIntegration: { name: string[]; listDomain: string[] }[] = [];
 let rep: Record<string, number> = {};
 const inc = (k: string, n = 1) => (rep[k] = (rep[k] ?? 0) + n);
 
@@ -267,9 +277,20 @@ registerMapper({
     tabs = new Map();
     pendingTabs = [];
     pendingHooks = [];
-    webScans = new Map();
     provs = [];
+    pendingWeb = [];
     rep = {};
+    // đọc whitelist cũ lúc chạy (không chép domain của khách vào repo public); lỗi mạng → bỏ qua, báo cáo
+    try {
+      const raw = Deno.env.get("P3_GCALLS_INTEGRATION_JSON") ??
+        await (await fetch("https://static.gcalls.co/Json/GcallsIntegration.json", {
+          signal: AbortSignal.timeout(15000),
+        })).text();
+      gcallsIntegration = JSON.parse(raw);
+    } catch {
+      gcallsIntegration = [];
+      inc("webScan: không đọc được GcallsIntegration.json");
+    }
     const us = db("user-service"), tp = db("third-party-service");
     const validUsers = new Set((await db("access-service").coll("user").find({})).map((u) => String(u._id)));
     members = new Map();
@@ -502,24 +523,8 @@ registerMapper({
       }
     }
     const rt = Array.isArray(info.renderTooltip) ? info.renderTooltip as Record<string, unknown>[] : [];
-    if (rt.length || info.userInfo) {
-      if (!webScans.has(t)) webScans.set(t, new Map());
-      const ws = {
-        id,
-        hosts: wl ? [wl] : [],
-        paths: [...new Set(rt.map((r) => String(r.path ?? "")).filter(Boolean))],
-        selectors: [
-          ...new Set(
-            rt.flatMap((r) => String(r.element ?? "").split(";").map((x) => x.trim()).filter(Boolean)),
-          ),
-        ],
-        markClass: "clickcall-gcalls",
-        autoDetect: false,
-        actions: ["call", "sms"],
-        userInfo: info.userInfo ?? null,
-      };
-      webScans.get(t)!.set(await sha({ ...ws, id: "" }), ws);
-      inc("webScan từ renderTooltip/userInfo");
+    if (wl || rt.length || info.userInfo) {
+      pendingWeb.push({ t, owner: id, oldName, wl, rt, userInfo: info.userInfo ?? null, keys });
     }
     return [];
   },
@@ -648,7 +653,6 @@ registerMapper({
         ...(Array.isArray(info.dataFunction) ? { dataFunction: info.dataFunction } : {}),
         ...(Array.isArray(info.handleCreate) ? { handleCreate: info.handleCreate } : {}),
         ...(Array.isArray(info.handleTicket) ? { handleTicket: info.handleTicket } : {}),
-        ...(own.length ? {} : { customCallbox: p.oldName }),
       };
       if (!p.d.iframe && !Object.keys(legacySteps).length) continue;
       const uses = new Set(own);
@@ -696,6 +700,68 @@ registerMapper({
       if (!hooks.has(h.t)) hooks.set(h.t, new Map());
       hooks.get(h.t)!.set(await sha(hook), hook);
       inc(`hook ${h.on}`);
+    }
+
+    // ---- webScan: host trang cũ + domain của GcallsIntegration.json gán chắc chắn
+    const tenantsByName = new Map<string, Set<string>>();
+    for (const w of pendingWeb) {
+      tenantsByName.set(w.oldName, (tenantsByName.get(w.oldName) ?? new Set()).add(w.t));
+    }
+    const webScans = new Map<string, Map<string, Record<string, unknown>>>();
+    for (const w of pendingWeb) {
+      const apiHosts = new Set(
+        conns.filter((c) => w.keys.includes(c.key)).map((c) =>
+          c.resolved.replace(/^https?:\/\//, "").replace(/:\d+$/, "")
+        ),
+      );
+      const fromJson = new Set<string>();
+      for (const g of gcallsIntegration) {
+        const own = (g.name ?? []).includes(w.oldName);
+        for (const dom of g.listDomain ?? []) {
+          const dmn = String(dom).trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "");
+          // integrator chỉ-whitelist mang tên riêng của 1 khách → lấy hết; còn lại → chỉ domain trùng host trang / host API
+          if (
+            (own && !w.keys.length && tenantsByName.get(w.oldName)!.size === 1) || dmn === w.wl ||
+            apiHosts.has(dmn)
+          ) {
+            fromJson.add(dmn);
+          }
+        }
+      }
+      const hosts = [...new Set([...(w.wl ? [w.wl] : []), ...fromJson])].sort();
+      const ws = {
+        id: w.owner,
+        hosts,
+        paths: [...new Set(w.rt.map((r) => String(r.path ?? "")).filter(Boolean))],
+        selectors: [
+          ...new Set(
+            w.rt.flatMap((r) => String(r.element ?? "").split(";").map((x) => x.trim()).filter(Boolean)),
+          ),
+        ],
+        markClass: "clickcall-gcalls",
+        autoDetect: false,
+        actions: ["call", "sms"],
+        userInfo: w.userInfo,
+      };
+      if (!webScans.has(w.t)) webScans.set(w.t, new Map());
+      const k = await sha({ p: ws.paths, s: ws.selectors, u: ws.userInfo });
+      const prev = webScans.get(w.t)!.get(k);
+      if (prev) prev.hosts = [...new Set([...(prev.hosts as string[]), ...hosts])].sort();
+      else webScans.get(w.t)!.set(k, ws);
+      inc(
+        w.rt.length || w.userInfo
+          ? "webScan: có luật tìm số (renderTooltip/userInfo)"
+          : "webScan: chỉ whitelist website",
+      );
+      inc("webScan: host lấy thêm từ GcallsIntegration.json", [...fromJson].filter((d) => d !== w.wl).length);
+      if (!hosts.length) inc("webScan: ⚠ không có host nào");
+    }
+    for (const [t, m] of webScans) {
+      inc(
+        `webScan · ${t} · ${m.size} mục · ${
+          new Set([...m.values()].flatMap((x) => x.hosts as string[])).size
+        } host`,
+      );
     }
 
     const out: Mapped[] = [];
