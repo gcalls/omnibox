@@ -827,13 +827,26 @@ b-command / b-filter / m-access              b-command / b-filter / m-access
 Tiêu chí thành công: I/O của từng lời gọi giống hệt trước khi đổi.
 ```
 
-Cần làm (đề xuất, chờ chốt):
-1. Kiểm kê từng chỗ 3 service đọc/ghi `user-service.*`, `third-party-service.*` (cần mã nguồn b-command, b-filter, m-access).
-2. integrate mở **API nội bộ dạng cũ** (service-to-service, khoá riêng): trả đúng shape document cũ (agent + idSip, integrator
-   + fields đã giải mã, sipAccount…) dựng từ mô hình mới; có endpoint lô (`ids[]`) cho các chỗ đang join với customer-service.
-3. **Shadow**: service vẫn dùng Mongo cũ nhưng gọi song song integrate, so sánh + ghi diff → đạt 0 diff mới bật cờ chuyển.
-4. Ghi (b-command): sau khi bật cờ chỉ ghi qua integrate; integrate phát lại sự kiện cũ (`agentUpdated`, `integratorChanged`…) cho bên tiêu thụ.
-5. Ngay trước khi bật: chặn ghi ngắn → đồng bộ phần phát sinh sau 2026-12-08 → bật cờ → giữ DB cũ chỉ-đọc để quay lại.
+**Tiêu chí nghiệm thu (chốt 2026-12-11):** chạy **b-filter-service dưới localhost, KHÔNG sửa code**, đọc Mongo production;
+gọi API của nó và gọi integrate.gcalls.co với **cùng input**, cho **mọi tổng đài**. Mọi request b-filter có response
+→ integrate phải trả **giống hệt** (status + JSON) thì integrate đã đáp ứng. (Phạm vi kiểm thử chỉ là b-filter – đọc.)
+
+```
+requests.jsonl ──► compare-bfilter.mjs ──┬─► A: b-filter-service @ localhost ──► Mongo production (cũ)
+ (mọi route ×                            └─► B: integrate.gcalls.co/bfilter  ──► Atlas `omnibox`
+  mọi tổng đài)                          ⇒ summary.md: ✔ 0 lệch = đạt · diff/*.json (không commit)
+```
+
+Các bước:
+1. Kiểm kê route b-filter đọc `user-service` / `third-party-service` / `access-service` (`inventory-services.sh`, §14).
+2. Sinh `requests.jsonl`: mỗi route × mỗi tổng đài, tham số lấy từ dữ liệu thật (id agent, integrator, email…).
+3. integrate mở **cùng đường dẫn, tham số, shape response** của các route đó dưới tiền tố `/bfilter` (khoá nội bộ),
+   dựng shape cũ từ mô hình mới (agent + idSip, integrator + fields giải mã…).
+4. `node scripts/compare-bfilter.mjs requests.jsonl --a http://localhost:<port> --b https://integrate.gcalls.co/bfilter`.
+5. ⚠ Lệch do dữ liệu trôi: Atlas là bản kéo về lúc T, production thay đổi sau T. Chạy so sánh **ngay sau** `mongo-pull` +
+   chuyển đổi; lệch nào do bản ghi có `updatedAt > T` thì kéo lại rồi so lại (không tính là lỗi integrate).
+6. Route chỉ đọc `customer-service` không thuộc phạm vi (b-filter vẫn đọc DB cũ).
+
 **Chốt 2026-12-11:** (1) **chuyển TOÀN BỘ tổng đài** (67, không chỉ 26 có tích hợp – thay §5.1); (2) Mongo cũ chỉ whitelist laptop → kéo dữ liệu / kiểm kê chạy **dưới local** theo §14; (3) **`access-service` cũng chuyển** (m-access thôi dùng DB cũ cho callcenter / user / confirm / key / button / endpoint – chuyển đổi theo P2 §10.13).
 
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)

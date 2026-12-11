@@ -4,3 +4,7 @@ node_modules/
 *.log
 mongo-schema*.md
 dump/
+compare-out/
+mongo-manifest.json
+requests.jsonl
+inventory-services.md
