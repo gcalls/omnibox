@@ -307,7 +307,9 @@ registerMapper({
     }
     const resolved = hostsTpl.map((h) => h.replace(/\{([\w.-]+)\}/g, (m, k) => (pub[k] ? String(pub[k]) : m)))
       .sort();
+    // connector chỉ UI (không host/endpoint/credential): phân biệt theo template cũ, tránh gộp nhầm các UI khác nhau
     const exact = await sha({
+      ui: mine.length ? null : oldName,
       resolved,
       f: endpoints.map((e) => [e.method, e.url, e.parameters ?? null]),
       plain,
@@ -499,7 +501,8 @@ registerMapper({
     for (const c of conns.sort((a, b) => `${a.tenant}|${a.key}`.localeCompare(`${b.tenant}|${b.key}`))) {
       const fingerprint = await connectorFingerprint(
         {
-          hosts: c.resolved,
+          // connector chỉ UI: không có host/endpoint → dùng tên làm "host" để fingerprint không đụng nhau
+          hosts: (c.inline.endpoints as unknown[]).length ? c.resolved : [`ui:${c.inline.name}`],
           endpoints: c.inline.endpoints as Record<string, unknown>[],
           credentials: c.accounts.map((a) => a.plain),
         },

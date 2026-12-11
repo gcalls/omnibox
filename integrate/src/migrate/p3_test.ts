@@ -39,6 +39,8 @@ async function seed2() {
   await tp.coll("template").insertMany([
     { _id: "T1", name: "freshdesk", parameters: { apiKey: "header", domain: "path" } },
     { _id: "T2", name: "vietguy", type: "SMS", parameters: { u: "body", pwd: "body", from: "body" } },
+    { _id: "T8", name: "pcs" },
+    { _id: "T9", name: "kynaforkids" },
   ]);
   await tp.coll("endpoint").insertMany([
     {
@@ -91,6 +93,9 @@ async function seed2() {
     { _id: "I5", idCallcenter: "t1", idTemplate: "T2", fields: { u: "user", pwd: "P1", from: "GCALLS" } },
     // pipedrive kiểu cũ: /persons/find đã gỡ
     { _id: "I6", idCallcenter: "t1", integrator: "pipedrive", fields: { domain: "pd", api_token: "X" } },
+    // 2 connector chỉ UI khác template cũ → không gộp
+    { _id: "U1", idCallcenter: "t1", idTemplate: "T9", iframe: [{ label: "A" }] },
+    { _id: "U2", idCallcenter: "t1", idTemplate: "T8", iframe: [{ label: "B" }] },
     // bị loại (p3_exclude)
     {
       _id: "61a480e2f53b9a001bc2d10f",
@@ -120,7 +125,9 @@ Deno.test("P3 connector + integrator (§10.12a): gộp trùng, account cùng org
   const r = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
   eq(r.rejected, {});
   const cs = await target.coll("t1_config").find({ "_m.kind": "connector" });
-  eq(cs.map((c) => c._m.key).sort(), ["I1", "I4", "I5", "I6", "mio-M1"]);
+  eq(cs.map((c) => c._m.key).sort(), ["I1", "I4", "I5", "I6", "U1", "U2", "mio-M1"]);
+  const fps = cs.map((c) => c.v1.fingerprint);
+  is(new Set(fps).size, fps.length); // không đụng unique fingerprint
   const fd = cs.find((c) => c._m.key === "I1")!.v1;
   eq(fd.hosts, ["a.example.com", "b.example.com"]);
   eq(fd.mergedFrom, ["I1", "I2", "I3"]);
@@ -150,9 +157,9 @@ Deno.test("P3 connector + integrator (§10.12a): gộp trùng, account cùng org
   eq([mio.spec.from, mio.spec.inline.engine], [null, "m-integrate-service/mio"]);
   const integ = (await target.coll("t1_config").findOne({ "_m.kind": "integrator" }))!.v1;
   eq(integ.members, ["a1", "a2"]);
-  eq(integ.connectors, ["I1", "I4", "I5", "I6", "mio-M1"]);
-  is(integ.iframe.tabs.length, 1); // I1 và I2 cùng tab → gộp
-  eq(integ.iframe.tabs[0].uses, ["I1"]);
+  eq(integ.connectors, ["I1", "I4", "I5", "I6", "U1", "U2", "mio-M1"]);
+  is(integ.iframe.tabs.length, 3); // I1 và I2 cùng tab → gộp; U1, U2 mỗi cái 1 tab
+  eq(integ.iframe.tabs.map((t: { uses: string[] }) => t.uses[0]), ["I1", "U1", "U2"]);
   // r1Tlh85p@: nhanh bị loại → không có connector, không có integrator
   is(
     (await target.coll("r1Tlh85p@_config").find({ "_m.kind": { $in: ["connector", "integrator"] } })).length,
