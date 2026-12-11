@@ -14,5 +14,7 @@
   "template@0.1.0": "91dad394dd264c6d",
   "integrator@0.1.0": "8df778bb92cc68c9",
   "connector@0.1.0": "084779fbb1ff5962",
-  "integrator@0.2.0": "15e5529a4c7cd4bd"
+  "integrator@0.2.0": "15e5529a4c7cd4bd",
+  "connector@0.2.0": "70da90db6c980253",
+  "integrator@0.3.0": "5356f7d0b4622ef4"
 }

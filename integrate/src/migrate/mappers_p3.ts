@@ -63,27 +63,15 @@ function endpointOf(e: Doc): Record<string, unknown> {
   };
 }
 
-function authOf(parameters: unknown, endpoints: Record<string, unknown>[]) {
-  const p = parameters && typeof parameters === "object" ? parameters as Record<string, unknown> : {};
-  return {
-    method: "custom",
-    parameters: Object.entries(p).map(([name, where]) => ({
-      name,
-      in: s(where),
-      label: null,
-      secret: isSecret(name),
-      exposure: "server" as const,
-    })),
-    endpoint: (endpoints.find((e) => e.op === "auth")?.name as string | undefined) ?? null,
-  };
-}
-
-// ---------------------------------------------------------------- connector + integrator (§10.12a, chốt 2026-12-10)
-//   connector  = 1 ngữ cảnh xác thực (1 integrator cũ) – bỏ p3_exclude; gộp bản trùng hệt (host đã thay biến +
-//                định dạng + credential) → hosts/senders/mergedFrom; cùng org (định danh) khác credential → account mới
-//   integrator = "default" / tenant: members (agent hợp lệ), connectors [key], tab (dedup), hook
+// ---------------------------------------------------------------- connector + integrator (§10.12b, chốt 2026-12-11)
+//   connector  = proxy phía server tới ĐÚNG 1 host: endpoint dữ liệu của 1 integrator cũ được tách theo host;
+//                endpoint xác thực (type auth, có thể ở host khác = SSO) chuyển vào authProfiles (kiểu `legacy`)
+//   gộp: cùng host đã thay biến + định dạng + credential → 1 connector (mergedFrom); cùng org khác credential → account
+//   integrator = "default" / tenant: members, connectors[key], iframe.tabs (theo template cũ của bước), hooks
+//                (trigger + actions: callApi / newTab), webScan (renderTooltip + userInfo + host trang cũ)
+//   UI không host (template mang tên khách) → KHÔNG là connector: iframe.tabs[].legacySteps.customCallbox = <tên>
 //   nhà cung cấp thế hệ 1: vietguy/fpt/nexmo → sender (+ account dự phòng nếu credential khác); hubspot → bỏ
-//   (hapikey ngừng 2022-11-30); mio → custom connector; sapo/nhanh → P3_EXCLUDED_PROVIDERS
+//   (hapikey ngừng 2022-11-30); mio → connector (signature sha256, host chờ MIO_DOMAIN); sapo/nhanh → p3_exclude
 const RENAME: Record<string, string> = {
   pages: "pancake",
   myfreshworks: "freshworks",
@@ -94,13 +82,12 @@ const RENAME: Record<string, string> = {
   bitrixselfhost: "bitrix24",
 };
 const CUSTOM = new Set(["salesforce", "gosu", "icanread", "api", "dynamics", "odoo"]);
-const PENDING = new Set(["gcalls"]);
 const ORG_FIELDS = /^(domain|portalId|tenant|tenant_id|storeId|crmUrl|url)$/;
 const SENDER = /^(from|brand|Brandname|BrandName|sender)$/;
 const INVIS = /[​-‍﻿]/g;
 const PROVIDERS = ["vietguy", "fpt", "nexmo", "hubspot", "mio", "sapo", "nhanh"];
 const PROV_BRAND: Record<string, string> = { vietguy: "vietguys", fpt: "fpt", nexmo: "nexmo" };
-// tên trường thế hệ 1 → thế hệ 2 (để so credential)
+const SMS_BRANDS = new Set(["vietguys", "fpt", "nexmo", "infobip", "gapone", "esms"]);
 const ALIAS: Record<string, string> = {
   account: "u",
   password: "pwd",
@@ -109,11 +96,16 @@ const ALIAS: Record<string, string> = {
 };
 
 const normUrl = (u: string) =>
-  u.replace(INVIS, "").replace(/\{\{\s*([\w.-]+)\s*\}\}/g, "{$1}").replace(/\{\s*([\w.-]+)\s*\}/g, "{$1}");
-const hostOf = (url: string) => {
-  const m = normUrl(url).match(/^(https?:\/\/[^/?#]+|\{[\w.-]+\}[^/?#]*)/i);
-  return m ? m[1].toLowerCase() : "";
-};
+  u.replace(INVIS, "").trim().replace(/\{\{\s*([\w.-]+)\s*\}\}/g, "{$1}").replace(
+    /\{\s*([\w.-]+)\s*\}/g,
+    "{$1}",
+  );
+/** url → [host, path]; host = scheme://host[:port] hoặc {biến}…; path giữ query */
+function splitHost(url: string): [string, string] {
+  const u = normUrl(url);
+  const m = u.match(/^(https?:\/\/[^/?#]+|\{[\w.-]+\}[^/?#]*)(.*)$/i);
+  return m ? [m[1].toLowerCase(), m[2] || "/"] : ["", u || "/"];
+}
 function brandOfHost(host: string, fallback: string) {
   const bare = host.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
   const labels = bare.slice(bare.lastIndexOf("}") + 1).replace(/^[.-]/, "").split(".").filter(Boolean);
@@ -123,7 +115,6 @@ function brandOfHost(host: string, fallback: string) {
     : labels[labels.length - 2];
   return ({ hubapi: "hubspot", zohoapis: "zoho", force: "salesforce" } as Record<string, string>)[sld] ?? sld;
 }
-/** host trang nhúng callbox (integrator.host cũ) → tên miền cho whitelist */
 const pageHost = (v: unknown) =>
   typeof v === "string" && v.trim()
     ? v.replace(INVIS, "").trim().replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase()
@@ -132,7 +123,7 @@ const sha = async (x: unknown) => {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(x)));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
-
+const isAuthEp = (e: Doc) => String(e.type ?? "").toLowerCase() === "auth";
 /** pipedrive: v1 persons/deals/activities hết hỗ trợ 2026-08-01; /persons/find đã gỡ (nâng v2 ở bước template) */
 function endpointStatus(brand: string, url: string): { status: string; replacement: string | null } {
   if (brand === "pipedrive") {
@@ -143,13 +134,20 @@ function endpointStatus(brand: string, url: string): { status: string; replaceme
   }
   return { status: "active", replacement: null };
 }
+/** đoán kiểu hồ sơ để dựng tay sau (chỉ gợi ý) */
+function suggestAuth(params: string[], tokenReq: Doc | undefined) {
+  if (tokenReq) return /oauth|token/i.test(String(tokenReq.url)) ? "oauth2|tokenEndpoint" : "tokenEndpoint";
+  if (params.some((p) => /^authorization$/i.test(p))) return "basic|bearer";
+  if (params.some((p) => /key|token|secret/i.test(p))) return "apiKey";
+  return params.length ? "apiKey" : "none";
+}
 
 interface Acc {
   id: string;
   label: string | null;
   config: Record<string, unknown>;
   credentials: Record<string, unknown>;
-  plain: Record<string, unknown>; // credential gốc – chỉ trong RAM để tính fingerprint
+  plain: Record<string, unknown>; // credential gốc – chỉ trong RAM để tính fingerprint / so khớp
   senders: Set<string>;
   users: string[];
 }
@@ -157,18 +155,26 @@ interface Conn {
   key: string;
   tenant: string;
   label: string;
-  from: string | null;
-  inline: Record<string, unknown>;
-  resolved: string[];
+  host: string;
+  resolved: string;
+  spec: {
+    from: string | null;
+    name: string;
+    engine: string | null;
+    provides: string[];
+    channels: Record<string, unknown>;
+  };
+  authProfiles: Record<string, unknown>[];
+  endpoints: Record<string, unknown>[];
+  links: Record<string, unknown>[];
   config: Record<string, unknown>;
-  hosts: Set<string>;
   accounts: Acc[];
   settings: Record<string, unknown>;
   pending: string | null;
   mergedFrom: string[];
   exact: string;
   orgKey: string;
-  oldName: string;
+  owners: Set<string>; // id integrator cũ dùng connector này
   createdAt?: number;
   legacy?: ReturnType<typeof legacyRef>;
 }
@@ -177,16 +183,25 @@ interface Tab {
   uses: string[];
   script: null;
   layout: unknown;
-  steps: unknown;
-  actions: unknown;
+  legacySteps: unknown;
+}
+interface PendingHook {
+  t: string;
+  owner: string;
+  on: string;
+  delayMs?: number;
+  steps: Record<string, unknown>[];
 }
 let secrets: Secrets | undefined;
 let members = new Map<string, string[]>();
 let tplById = new Map<string, Doc>();
 let epsAll: Doc[] = [];
 let conns: Conn[] = [];
-let tabs = new Map<string, Map<string, Tab>>(); // tenant → hash → tab
-let hooks = new Map<string, Map<string, Record<string, unknown>>>();
+let ownerConns = new Map<string, string[]>(); // id integrator cũ → key connector
+let tabs = new Map<string, Map<string, Tab>>();
+let pendingTabs: { t: string; owner: string; label: string; oldName: string; d: Doc }[] = [];
+let pendingHooks: PendingHook[] = [];
+let webScans = new Map<string, Map<string, Record<string, unknown>>>();
 let provs: { coll: string; d: Doc }[] = [];
 let rep: Record<string, number> = {};
 const inc = (k: string, n = 1) => (rep[k] = (rep[k] ?? 0) + n);
@@ -200,35 +215,46 @@ async function encAll(obj: Record<string, unknown>, ctx: string) {
   return out;
 }
 
-async function addTabsHooks(t: string, key: string, label: string, d: Doc) {
-  const info = d.info && typeof d.info === "object" ? d.info as Record<string, unknown> : {};
-  const actions = [
-    ...(Array.isArray(info.handleCreate) ? [{ kind: "create", steps: info.handleCreate }] : []),
-    ...(Array.isArray(info.handleTicket) ? [{ kind: "ticket", steps: info.handleTicket }] : []),
-  ];
-  if (d.iframe || Array.isArray(info.dataFunction) || actions.length) {
-    const tab: Tab = {
-      label,
-      uses: [key],
-      script: null,
-      layout: d.iframe ?? null,
-      steps: info.dataFunction ?? null,
-      actions: actions.length ? actions : null,
-    };
-    if (!tabs.has(t)) tabs.set(t, new Map());
-    tabs.get(t)!.set(await sha({ ...tab, label: null }), tab);
+/** thêm connector (hoặc gộp vào bản trùng hệt / thêm account cùng org); trả key */
+async function upsertConn(
+  c: Omit<Conn, "exact" | "orgKey" | "owners">,
+  identity: unknown,
+  owner: string,
+  wlNote: string,
+) {
+  const exact = await sha({
+    h: c.resolved,
+    f: c.endpoints.map((e) => [e.method, e.path, e.parameters ?? null]),
+    l: c.links,
+    p: c.accounts[0]?.plain ?? {},
+  });
+  const same = conns.find((x) => x.tenant === c.tenant && x.exact === exact);
+  if (same) {
+    same.mergedFrom.push(...c.mergedFrom);
+    same.owners.add(owner);
+    for (const v of c.accounts[0]?.senders ?? []) same.accounts[0]?.senders.add(v);
+    inc(`gộp trùng hệt · ${c.tenant} · ${same.label} ← ${c.label} · ${wlNote}`);
+    inc("connector: gộp bản trùng hệt");
+    return same.key;
   }
-  for (
-    const [on, steps] of [["callStarted", info.preLogFunction], ["callEnded", info.logFunction], [
-      "smsSent",
-      info.smsFunction,
-    ]] as const
-  ) {
-    if (!Array.isArray(steps) || !steps.length) continue;
-    if (!hooks.has(t)) hooks.set(t, new Map());
-    const hk = { on, connector: key, steps };
-    hooks.get(t)!.set(await sha(hk), hk);
+  const orgKey = `${c.tenant}|${c.resolved}|${JSON.stringify(identity)}`;
+  const hasIdentity = Array.isArray(identity) && identity.length > 0 || c.host.includes("{");
+  const org = hasIdentity ? conns.find((x) => x.orgKey === orgKey) : undefined;
+  if (org && c.accounts[0]) {
+    org.accounts.push({ ...c.accounts[0], id: owner, label: c.label, users: [] });
+    org.mergedFrom.push(...c.mergedFrom);
+    org.owners.add(owner);
+    inc(`account cùng org · ${c.tenant} · ${org.label} ← ${c.label}`);
+    inc("connector: thêm account cùng org");
+    return org.key;
   }
+  conns.push({
+    ...c,
+    exact,
+    orgKey: hasIdentity ? orgKey : `${c.tenant}|${c.key}`,
+    owners: new Set([owner]),
+  });
+  return c.key;
 }
 
 registerMapper({
@@ -237,8 +263,11 @@ registerMapper({
   async prepare(db) {
     secrets = new Secrets(Deno.env.get("ENCRYPTION_KEY") ?? "");
     conns = [];
+    ownerConns = new Map();
     tabs = new Map();
-    hooks = new Map();
+    pendingTabs = [];
+    pendingHooks = [];
+    webScans = new Map();
     provs = [];
     rep = {};
     const us = db("user-service"), tp = db("third-party-service");
@@ -261,7 +290,7 @@ registerMapper({
     if (!members.has(t)) return inc(`${coll}: tenant ngoài danh sách → bỏ`), [];
     if (coll !== "integrator") {
       if (P3_EXCLUDED_PROVIDERS[`${coll}:${t}`]) return inc(`${coll}: loại theo p3_exclude`), [];
-      provs.push({ coll, d }); // xử lý sau khi có đủ connector (finalize)
+      provs.push({ coll, d });
       return [];
     }
     const id = String(d._id);
@@ -286,73 +315,58 @@ registerMapper({
         plain[`get_token_fields.${k}`] = v;
       }
     }
-
-    const hostsTpl = [...new Set(mine.map((e) => hostOf(String(e.url ?? ""))))];
-    let brand = hostsTpl.find(Boolean) ? brandOfHost(hostsTpl.find(Boolean)!, oldName) : oldName;
-    brand = RENAME[brand] ?? brand;
-    const from = !mine.length || CUSTOM.has(brand) || PENDING.has(brand) ? null : `${brand}@1.0.0`;
-    const pending = PENDING.has(brand) ? "gcallsce" : null;
-    const endpoints = mine.map((e): Record<string, unknown> => ({
-      ...endpointOf(e),
-      url: s(e.url) ? normUrl(String(e.url)) : null,
-      ...endpointStatus(brand, String(e.url ?? "")),
-    }))
-      .sort((a, b) => `${a.name}|${a.legacyId}`.localeCompare(`${b.name}|${b.legacyId}`));
-    // trong 1 connector không để 2 endpoint cùng tên khác định dạng
-    const seen = new Map<string, number>();
-    for (const e of endpoints) {
-      const n = seen.get(String(e.name)) ?? 0;
-      seen.set(String(e.name), n + 1);
-      if (n) (e.name = `${e.name}~${n + 1}`), inc("endpoint trùng tên trong connector (đặt ~k)");
-    }
-    const resolved = hostsTpl.map((h) => h.replace(/\{([\w.-]+)\}/g, (m, k) => (pub[k] ? String(pub[k]) : m)))
-      .sort();
-    // connector chỉ UI (không host/endpoint/credential): phân biệt theo template cũ, tránh gộp nhầm các UI khác nhau
-    const exact = await sha({
-      ui: mine.length ? null : oldName,
-      resolved,
-      f: endpoints.map((e) => [e.method, e.url, e.parameters ?? null]),
-      plain,
-    });
-    const identity = Object.entries(pub).filter(([k]) => ORG_FIELDS.test(k)).sort();
-    const orgKey = identity.length || hostsTpl.some((h) => h.includes("{"))
-      ? `${t}|${from ?? oldName}|${resolved.join(",")}|${JSON.stringify(identity)}`
-      : `${t}|${id}`;
     const label = redact(s(d.description)) ?? oldName;
     const wl = pageHost(d.host);
+    const info = d.info && typeof d.info === "object" ? d.info as Record<string, unknown> : {};
+    const identity = Object.entries(pub).filter(([k]) => ORG_FIELDS.test(k)).sort();
     const c0 = ms(d.createdAt);
+    const keys: string[] = [];
 
-    const same = conns.find((c) => c.tenant === t && c.exact === exact);
-    if (same) {
-      same.mergedFrom.push(id);
-      if (wl) same.hosts.add(wl);
-      for (const v of senders) same.accounts[0].senders.add(v);
-      await addTabsHooks(t, same.key, same.label, d);
-      inc(
-        `gộp trùng hệt · ${t} · ${same.label} (${same.oldName}) ← ${label} · ${id.slice(-4)} vào ${
-          same.key.slice(-4)
-        }`,
-      );
-      return inc("connector: gộp bản trùng hệt"), [];
-    }
-    const acc: Acc = {
+    // ---- hồ sơ xác thực `legacy` (tái hiện engine cũ) – endpoint auth có thể ở host khác
+    const authEps = mine.filter(isAuthEp);
+    const dataEps = mine.filter((e) => !isAuthEp(e));
+    const paramNames = Object.keys((tpl?.parameters ?? {}) as object);
+    const needAuth = paramNames.length > 0 || authEps.length > 0 || Object.keys(plain).length > 0;
+    const legacyProfile = needAuth
+      ? {
+        id: "legacy",
+        type: "legacy",
+        parameters: tpl?.parameters ?? Object.fromEntries(Object.keys(fields).map((k) => [k, null])),
+        tokenRequest: authEps[0]
+          ? {
+            name: String(authEps[0].name),
+            method: s(authEps[0].method),
+            url: normUrl(String(authEps[0].url ?? "")),
+            parameters: authEps[0].parameters ?? null,
+            hardParams: authEps[0].hardParams ?? null,
+            response: authEps[0].response ?? null,
+          }
+          : null,
+        refresh: { mode: "lazy" },
+        suggest: suggestAuth(paramNames, authEps[0]),
+      }
+      : null;
+    const profiles = [{ id: "none", type: "none" }, ...(legacyProfile ? [legacyProfile] : [])];
+    const acc0 = async (ctx: string): Promise<Acc> => ({
       id: "default",
       label: null,
       config: {},
-      credentials: await encAll(plain, `${t}|${id}`),
+      credentials: legacyProfile ? { legacy: await encAll(plain, ctx) } : {},
       plain,
       senders: new Set(senders),
       users: ["*"],
-    };
-    const org = conns.find((c) => c.orgKey === orgKey);
-    if (org) {
-      org.accounts.push({ ...acc, id: id, label, users: [] });
-      org.mergedFrom.push(id);
-      if (wl) org.hosts.add(wl);
-      inc(`account cùng org · ${t} · ${org.label} ← ${label}`);
-      await addTabsHooks(t, org.key, org.label, d);
-      return inc("connector: thêm account cùng org"), [];
+    });
+
+    // ---- endpoint dữ liệu → nhóm theo host
+    const byHost = new Map<string, Doc[]>();
+    for (const e of dataEps) {
+      const [h] = splitHost(String(e.url ?? ""));
+      byHost.set(h, [...(byHost.get(h) ?? []), e]);
     }
+    const hosts = [...byHost.keys()].sort();
+    let brand = hosts.find(Boolean) ? brandOfHost(hosts.find(Boolean)!, oldName) : oldName;
+    brand = RENAME[brand] ?? brand;
+    const from = brand === "gcalls" ? "gcallsce@1.0.0" : CUSTOM.has(brand) ? null : `${brand}@1.0.0`;
     const {
       dataFunction: _a,
       logFunction: _b,
@@ -360,76 +374,162 @@ registerMapper({
       smsFunction: _d,
       handleCreate: _e,
       handleTicket: _f,
+      renderTooltip: _g,
+      userInfo: _h,
       ...restInfo
-    } = d.info && typeof d.info === "object" ? d.info as Record<string, unknown> : {};
-    conns.push({
-      key: id,
-      tenant: t,
-      label,
-      from,
-      inline: {
-        name: from ? brand : oldName,
-        engine: null,
-        auth: authOf(
-          tpl?.parameters ?? Object.fromEntries(Object.keys(fields).map((k) => [k, null])),
-          endpoints,
+    } = info;
+    const settings = {
+      ...restInfo,
+      ...(typeof d.info === "string" || typeof d.info === "boolean" ? { info: d.info } : {}),
+      ...(d.replace_field_names !== undefined ? { replace_field_names: d.replace_field_names } : {}),
+    };
+    for (const h of hosts) {
+      const list = byHost.get(h)!;
+      const endpoints = list.map((e): Record<string, unknown> => {
+        const { url: _u, ...rest } = endpointOf(e);
+        return {
+          ...rest,
+          path: splitHost(String(e.url ?? ""))[1],
+          auth: legacyProfile ? "legacy" : "none",
+          ...endpointStatus(brand, String(e.url ?? "")),
+        };
+      }).sort((a, b) => `${a.name}|${a.legacyId}`.localeCompare(`${b.name}|${b.legacyId}`));
+      const seen = new Map<string, number>();
+      for (const e of endpoints) {
+        const n = seen.get(String(e.name)) ?? 0;
+        seen.set(String(e.name), n + 1);
+        if (n) (e.name = `${e.name}~${n + 1}`), inc("endpoint trùng tên trong connector (đặt ~k)");
+      }
+      const isSms = SMS_BRANDS.has(brand) &&
+        endpoints.some((e) => e.legacyType === "send_sms" || /send/i.test(String(e.name)));
+      const key = hosts.length === 1 ? id : `${id}@${(await sha(h)).slice(0, 6)}`;
+      const resolved = h.replace(/\{([\w.-]+)\}/g, (m, k) => (pub[k] ? String(pub[k]) : m));
+      keys.push(
+        await upsertConn(
+          {
+            key,
+            tenant: t,
+            label: hosts.length === 1 ? label : `${label} · ${h.replace(/^https?:\/\//, "")}`,
+            host: h || "(không host)",
+            resolved,
+            spec: {
+              from,
+              name: from ? brand : oldName,
+              engine: h ? null : "m-integrate-service (url tương đối)",
+              provides: isSms ? ["sms"] : [],
+              channels: {},
+            },
+            authProfiles: profiles,
+            endpoints,
+            links: [],
+            config: pub,
+            accounts: [await acc0(`${t}|${key}`)],
+            settings,
+            pending: brand === "gcalls" ? "gcallsce" : null,
+            mergedFrom: [id],
+            createdAt: c0,
+            legacy: legacyRef(d, "third-party-service", "integrator"),
+          },
+          identity,
+          id,
+          wl ?? "-",
         ),
-        endpoints,
-        provides: brand === "vietguys" || brand === "fpt" || brand === "nexmo" || brand === "infobip" ||
-            brand === "gapone"
-          ? ["sms"]
-          : [],
-        channels: {},
-      },
-      resolved,
-      config: pub,
-      hosts: new Set(wl ? [wl] : []),
-      accounts: [acc],
-      settings: {
-        ...restInfo,
-        ...(typeof d.info === "string" || typeof d.info === "boolean" ? { info: d.info } : {}),
-        ...(d.replace_field_names !== undefined ? { replace_field_names: d.replace_field_names } : {}),
-      },
-      pending,
-      mergedFrom: [id],
-      exact,
-      orgKey,
-      oldName,
-      createdAt: c0,
-      legacy: legacyRef(d, "third-party-service", "integrator"),
-    });
-    inc(
-      from
-        ? "connector theo brand (from)"
-        : pending
-        ? "connector gcallsce ⏸"
-        : mine.length
-        ? "connector custom"
-        : "connector chỉ UI",
-    );
-    if (!mine.length) {
-      inc(
-        `chỉ UI · ${t} · ${label} · template cũ: ${oldName} · info: ${
-          Object.keys(d.info && typeof d.info === "object" ? d.info as object : {}).join(",") || "–"
-        } · iframe: ${Array.isArray(d.iframe) ? d.iframe.length : d.iframe ? 1 : 0}`,
       );
+      inc(from ? "connector theo brand (from)" : "connector custom");
     }
-    await addTabsHooks(t, id, label, d);
+
+    // ---- link mở tab (quickOpenUrl cũ) → connector theo host của url (không endpoint)
+    const quick: { on: string; step: Record<string, unknown> }[] = [];
+    for (
+      const [on, fn] of [["callStarted", "preLogFunction"], ["callEnded", "logFunction"], [
+        "smsSent",
+        "smsFunction",
+      ]]
+    ) {
+      for (const st of (Array.isArray(info[fn]) ? info[fn] : []) as Record<string, unknown>[]) {
+        const q = st?.quickOpenUrl as Record<string, unknown> | undefined;
+        if (q && typeof q.Url === "string" && (!st.templateName || !st.endpointName)) {
+          quick.push({ on, step: st });
+        }
+      }
+    }
+    for (const { step } of quick) {
+      const q = step.quickOpenUrl as Record<string, unknown>;
+      const [h, path] = splitHost(String(q.Url));
+      const key = `${id}@link-${(await sha(h)).slice(0, 6)}`;
+      const k = await upsertConn(
+        {
+          key,
+          tenant: t,
+          label: `${label} · mở trang`,
+          host: h,
+          resolved: h,
+          spec: { from: null, name: brandOfHost(h, oldName), engine: null, provides: [], channels: {} },
+          authProfiles: [{ id: "none", type: "none" }],
+          endpoints: [],
+          links: [{ name: "quickOpen", path, vars: q.replaceData ?? null }],
+          config: {},
+          accounts: [],
+          settings: {},
+          pending: null,
+          mergedFrom: [id],
+          createdAt: c0,
+          legacy: legacyRef(d, "third-party-service", "integrator"),
+        },
+        [],
+        id,
+        wl ?? "-",
+      );
+      if (!keys.includes(k)) keys.push(k);
+      inc("connector chỉ link (newTab)");
+    }
+    ownerConns.set(id, [...new Set([...(ownerConns.get(id) ?? []), ...keys])]);
+    if (!keys.length) {
+      inc(`không connector (UI / custom callbox) · ${t} · ${label} · template cũ: ${oldName}`);
+    }
+
+    // ---- iframe, hooks, webScan: xử lý ở finalize (cần đủ connector để gắn key)
+    pendingTabs.push({ t, owner: id, label, oldName, d });
+    for (
+      const [on, fn] of [["callStarted", "preLogFunction"], ["callEnded", "logFunction"], [
+        "smsSent",
+        "smsFunction",
+      ]]
+    ) {
+      const steps = Array.isArray(info[fn]) ? info[fn] as Record<string, unknown>[] : [];
+      if (steps.length) {
+        pendingHooks.push({ t, owner: id, on, delayMs: on === "callStarted" ? 2000 : undefined, steps });
+      }
+    }
+    const rt = Array.isArray(info.renderTooltip) ? info.renderTooltip as Record<string, unknown>[] : [];
+    if (rt.length || info.userInfo) {
+      if (!webScans.has(t)) webScans.set(t, new Map());
+      const ws = {
+        id,
+        hosts: wl ? [wl] : [],
+        paths: [...new Set(rt.map((r) => String(r.path ?? "")).filter(Boolean))],
+        selectors: [
+          ...new Set(
+            rt.flatMap((r) => String(r.element ?? "").split(";").map((x) => x.trim()).filter(Boolean)),
+          ),
+        ],
+        markClass: "clickcall-gcalls",
+        autoDetect: false,
+        actions: ["call", "sms"],
+        userInfo: info.userInfo ?? null,
+      };
+      webScans.get(t)!.set(await sha({ ...ws, id: "" }), ws);
+      inc("webScan từ renderTooltip/userInfo");
+    }
     return [];
   },
   async finalize(): Promise<Mapped[]> {
-    // nhà cung cấp thế hệ 1
+    // ---- nhà cung cấp thế hệ 1
     for (const { coll, d } of provs) {
       const t = String(d.idCallcenter);
       if (coll === "hubspot") {
         inc("hubspot thế hệ 1: bỏ (hapikey ngừng 2022-11-30)");
-        inc(
-          `hapikey bỏ · ${t} · doc ${String(d._id).slice(-4)} · connector hubspot của tenant: ${
-            conns.filter((c) => c.tenant === t && c.from === "hubspot@1.0.0").map((c) => c.label).join(
-              ", ",
-            ) || "không có"
-          }`,
-        );
+        inc(`hapikey bỏ · ${t} · doc ${String(d._id).slice(-4)}`);
         continue;
       }
       const fields = Object.fromEntries(
@@ -444,40 +544,59 @@ registerMapper({
           key,
           tenant: t,
           label: "mio",
-          from: null,
-          inline: {
-            name: "mio",
-            engine: "m-integrate-service/mio",
-            auth: authOf(Object.fromEntries(Object.keys(fields).map((k) => [k, null])), []),
-            endpoints: [],
-            provides: [],
-            channels: {},
-          },
-          resolved: [],
+          host: "https://{domain}",
+          resolved: "https://{domain}",
+          spec: { from: null, name: "mio", engine: null, provides: [], channels: {} },
+          authProfiles: [
+            { id: "none", type: "none" },
+            {
+              id: "sign",
+              type: "signature",
+              alg: "sha256",
+              input: "{{client_id}}{{phone}}{{secure_secret}}",
+              target: { in: "body", name: "hash" },
+            },
+          ],
+          endpoints: [{
+            name: "get_investor_by_phone",
+            op: "read",
+            method: "POST",
+            path: "/api-get-investor-by-phone",
+            auth: "sign",
+            transport: "relay",
+            parameters: { client_id: "body", cell_phone: "body" },
+            status: "active",
+            replacement: null,
+          }],
+          links: [],
           config: Object.fromEntries(Object.entries(fields).filter(([k]) => !isSecret(k))),
-          hosts: new Set(),
           accounts: [{
             id: "default",
             label: null,
             config: {},
-            credentials: await encAll(plain, `${t}|${key}`),
+            credentials: { sign: await encAll(plain, `${t}|${key}`) },
             plain,
             senders: new Set(),
             users: ["*"],
           }],
           settings: {},
-          pending: null,
+          pending: "mio: cần MIO_DOMAIN (env của m-integrate-service cũ)",
           mergedFrom: [`mio:${d._id}`],
           exact: key,
           orgKey: key,
-          oldName: "mio",
+          owners: new Set(),
           createdAt: ms(d.createdAt),
           legacy: legacyRef(d, "third-party-service", "mio"),
         });
-        inc("mio: custom connector mới");
+        inc("mio: connector mới (signature sha256, host chờ MIO_DOMAIN)");
         continue;
       }
-      const target = conns.find((c) => c.tenant === t && c.from === `${PROV_BRAND[coll]}@1.0.0`);
+      const target = conns.find((c) =>
+        c.tenant === t && c.spec.from === `${PROV_BRAND[coll]}@1.0.0` && c.spec.provides.includes("sms")
+      ) ??
+        conns.find((c) =>
+          c.tenant === t && c.spec.from === `${PROV_BRAND[coll]}@1.0.0`
+        );
       if (!target) {
         inc(`${coll}: không có connector cùng bên → bỏ`);
         continue;
@@ -487,19 +606,19 @@ registerMapper({
       for (const [k, v] of Object.entries(fields)) {
         if (isSecret(k) && !SENDER.test(k) && v !== "" && v != null) plain1[ALIAS[k] ?? k] = v;
       }
-      const base = target.accounts[0].plain;
+      const base = target.accounts[0]?.plain ?? {};
       const sameCred = Object.entries(plain1).every(([k, v]) =>
         base[k] === undefined || String(base[k]) === String(v)
       );
       if (sameCred) {
-        if (sender) target.accounts[0].senders.add(sender);
+        if (sender) target.accounts[0]?.senders.add(sender);
         inc(`${coll}: gộp vào connector (thêm sender)`);
       } else {
         target.accounts.push({
           id: `gen1-${d._id}`,
           label: "thế hệ 1 (dự phòng)",
           config: {},
-          credentials: await encAll(plain1, `${t}|${target.key}|gen1`),
+          credentials: { legacy: await encAll(plain1, `${t}|${target.key}|gen1`) },
           plain: plain1,
           senders: new Set(sender ? [sender] : []),
           users: [],
@@ -509,13 +628,85 @@ registerMapper({
       target.mergedFrom.push(`${coll}:${d._id}`);
     }
 
+    // ---- iframe.tabs: theo integrator cũ có dataFunction / iframe / handle* / custom callbox
+    const findEp = (t: string, owner: string, name: unknown) => {
+      const own = ownerConns.get(owner) ?? [];
+      const pool = [
+        ...conns.filter((c) => own.includes(c.key)),
+        ...conns.filter((c) => c.tenant === t && !own.includes(c.key)),
+      ];
+      for (const c of pool) {
+        const e = c.endpoints.find((x) => x.name === name || x.legacyId === name);
+        if (e) return { connector: c.key, endpoint: String(e.name) };
+      }
+      return null;
+    };
+    for (const p of pendingTabs) {
+      const info = p.d.info && typeof p.d.info === "object" ? p.d.info as Record<string, unknown> : {};
+      const own = ownerConns.get(p.owner) ?? [];
+      const legacySteps = {
+        ...(Array.isArray(info.dataFunction) ? { dataFunction: info.dataFunction } : {}),
+        ...(Array.isArray(info.handleCreate) ? { handleCreate: info.handleCreate } : {}),
+        ...(Array.isArray(info.handleTicket) ? { handleTicket: info.handleTicket } : {}),
+        ...(own.length ? {} : { customCallbox: p.oldName }),
+      };
+      if (!p.d.iframe && !Object.keys(legacySteps).length) continue;
+      const uses = new Set(own);
+      for (const st of (legacySteps.dataFunction ?? []) as Record<string, unknown>[]) {
+        const f = findEp(p.t, p.owner, st?.endpointName);
+        if (f) uses.add(f.connector);
+      }
+      const tab: Tab = {
+        label: p.label,
+        uses: [...uses].sort(),
+        script: null,
+        layout: p.d.iframe ?? null,
+        legacySteps,
+      };
+      if (!tabs.has(p.t)) tabs.set(p.t, new Map());
+      tabs.get(p.t)!.set(await sha({ ...tab, label: null }), tab);
+      inc("iframe.tab");
+    }
+    // ---- hooks: trigger + actions (callApi với endpoint tìm được, newTab với quickOpenUrl)
+    const hooks = new Map<string, Map<string, Record<string, unknown>>>();
+    for (const h of pendingHooks) {
+      const actions: Record<string, unknown>[] = [];
+      for (const st of h.steps) {
+        const q = st?.quickOpenUrl as Record<string, unknown> | undefined;
+        if (q && (!st.templateName || !st.endpointName)) {
+          const c = conns.find((x) =>
+            x.tenant === h.t && x.links.length && (ownerConns.get(h.owner) ?? []).includes(x.key)
+          );
+          actions.push(
+            c
+              ? { type: "newTab", connector: c.key, link: "quickOpen" }
+              : { type: "newTab", legacySteps: [st] },
+          );
+          continue;
+        }
+        const f = findEp(h.t, h.owner, st?.endpointName);
+        actions.push(
+          f
+            ? { type: "callApi", connector: f.connector, endpoint: f.endpoint, legacySteps: [st] }
+            : { type: "callApi", legacySteps: [st] },
+        );
+        if (!f) inc("hook: bước không tìm được endpoint (giữ legacySteps)");
+      }
+      const hook = { trigger: { on: h.on, ...(h.delayMs ? { delayMs: h.delayMs } : {}) }, actions };
+      if (!hooks.has(h.t)) hooks.set(h.t, new Map());
+      hooks.get(h.t)!.set(await sha(hook), hook);
+      inc(`hook ${h.on}`);
+    }
+
     const out: Mapped[] = [];
     for (const c of conns.sort((a, b) => `${a.tenant}|${a.key}`.localeCompare(`${b.tenant}|${b.key}`))) {
       const fingerprint = await connectorFingerprint(
         {
-          // connector chỉ UI: không có host/endpoint → dùng tên làm "host" để fingerprint không đụng nhau
-          hosts: (c.inline.endpoints as unknown[]).length ? c.resolved : [`ui:${c.inline.name}`],
-          endpoints: c.inline.endpoints as Record<string, unknown>[],
+          hosts: [c.resolved],
+          endpoints: [
+            ...c.endpoints.map((e) => ({ ...e, url: `${c.resolved}${e.path}` })),
+            ...c.links.map((l) => ({ name: l.name, url: `${c.resolved}${l.path}` })),
+          ],
           credentials: c.accounts.map((a) => a.plain),
         },
         (x) => secrets!.hmac(x),
@@ -528,9 +719,12 @@ registerMapper({
         _id: c.key,
         data: {
           label: c.label,
-          spec: { from: c.from, inline: c.inline },
+          host: c.host,
+          spec: c.spec,
+          authProfiles: c.authProfiles,
+          endpoints: c.endpoints,
+          links: c.links,
           config: c.config,
-          hosts: [...c.hosts].sort(),
           accountPolicy: "assign",
           accounts: c.accounts.map((a) => ({
             id: a.id,
@@ -552,8 +746,9 @@ registerMapper({
     }
     for (const [t, m] of [...members].sort(([a], [b]) => a.localeCompare(b))) {
       const keys = conns.filter((c) => c.tenant === t).map((c) => c.key).sort();
-      if (!keys.length) {
-        inc("tenant không có connector");
+      const tb = [...(tabs.get(t)?.values() ?? [])];
+      if (!keys.length && !tb.length) {
+        inc("tenant không có tích hợp");
         continue;
       }
       out.push({
@@ -564,13 +759,14 @@ registerMapper({
         _id: "integrator-default",
         data: {
           name: "Mặc định",
-          description: "gộp từ third-party-service khi chuyển dữ liệu (§10.12a)",
+          description: "gộp từ third-party-service khi chuyển dữ liệu (§10.12b)",
           isActive: true,
           isDefault: true,
           members: m,
           connectors: keys,
-          iframe: { tabs: [...(tabs.get(t)?.values() ?? [])] },
+          iframe: { tabs: tb },
           hooks: [...(hooks.get(t)?.values() ?? [])],
+          webScan: [...(webScans.get(t)?.values() ?? [])],
           callerName: null,
           bundle: null,
         },

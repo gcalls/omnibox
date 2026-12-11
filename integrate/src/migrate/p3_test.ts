@@ -39,6 +39,11 @@ async function seed2() {
   await tp.coll("template").insertMany([
     { _id: "T1", name: "freshdesk", parameters: { apiKey: "header", domain: "path" } },
     { _id: "T2", name: "vietguy", type: "SMS", parameters: { u: "body", pwd: "body", from: "body" } },
+    {
+      _id: "T3",
+      name: "zoho",
+      parameters: { client_id: "body", client_secret: "body", refresh_token: "body" },
+    },
     { _id: "T8", name: "pcs" },
     { _id: "T9", name: "kynaforkids" },
   ]);
@@ -59,15 +64,37 @@ async function seed2() {
       idTemplate: "T2",
     },
     {
+      _id: "E2b",
+      name: "balance",
+      method: "GET",
+      url: "https://api-v2.vietguys.biz:4438/balance",
+      idTemplate: "T2",
+    },
+    {
       _id: "E3",
       name: "find",
       method: "GET",
       url: "https://{domain}.pipedrive.com/v1/persons/find",
       integrator: "pipedrive",
     },
+    {
+      _id: "E4",
+      name: "get_token",
+      method: "POST",
+      url: "https://accounts.zoho.com/oauth/v2/token",
+      type: "auth",
+      idTemplate: "T3",
+    },
+    {
+      _id: "E5",
+      name: "search_zoho",
+      method: "GET",
+      url: "https://www.zohoapis.com/crm/v2/Contacts/search",
+      idTemplate: "T3",
+    },
   ]);
   await tp.coll("integrator").insertMany([
-    // 2 bản trùng hệt (khác host trang) → 1 connector, hosts gộp
+    // 2 bản trùng hệt (khác host trang) → 1 connector
     {
       _id: "I1",
       idCallcenter: "t1",
@@ -75,7 +102,10 @@ async function seed2() {
       host: "https://a.example.com/x",
       description: "FD pat-na1-abcdef",
       fields: { domain: "acme", apiKey: "K1" },
-      info: { dataFunction: [{ endpointName: "search_contact" }] },
+      info: {
+        dataFunction: [{ templateName: "freshdesk", endpointName: "search_contact" }],
+        renderTooltip: [{ path: "/contacts", element: ".phone;input[name=tel]" }],
+      },
     },
     {
       _id: "I2",
@@ -83,20 +113,38 @@ async function seed2() {
       idTemplate: "T1",
       host: "b.example.com",
       fields: { domain: "acme", apiKey: "K1" },
-      info: { dataFunction: [{ endpointName: "search_contact" }] },
+      info: { dataFunction: [{ templateName: "freshdesk", endpointName: "search_contact" }] },
     },
-    // cùng org (domain) khác key → account thứ 2
-    { _id: "I3", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "acme", apiKey: "K2" } },
-    // org khác → connector riêng
-    { _id: "I4", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "other", apiKey: "K3" } },
-    // vietguy, brandname là sender
-    { _id: "I5", idCallcenter: "t1", idTemplate: "T2", fields: { u: "user", pwd: "P1", from: "GCALLS" } },
-    // pipedrive kiểu cũ: /persons/find đã gỡ
+    { _id: "I3", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "acme", apiKey: "K2" } }, // cùng org → account
+    { _id: "I4", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "other", apiKey: "K3" } }, // org khác
+    {
+      _id: "I5",
+      idCallcenter: "t1",
+      idTemplate: "T2",
+      fields: { u: "user", pwd: "P1", from: "GCALLS" },
+      info: { logFunction: [{ templateName: "vietguy", endpointName: "send_sms" }] },
+    },
     { _id: "I6", idCallcenter: "t1", integrator: "pipedrive", fields: { domain: "pd", api_token: "X" } },
-    // 2 connector chỉ UI khác template cũ → không gộp
-    { _id: "U1", idCallcenter: "t1", idTemplate: "T9", iframe: [{ label: "A" }] },
-    { _id: "U2", idCallcenter: "t1", idTemplate: "T8", iframe: [{ label: "B" }] },
-    // bị loại (p3_exclude)
+    {
+      _id: "Z1",
+      idCallcenter: "t1",
+      idTemplate: "T3",
+      fields: { client_id: "c", client_secret: "s", refresh_token: "r" },
+    },
+    { _id: "U1", idCallcenter: "t1", idTemplate: "T9" }, // custom callbox, không host
+    {
+      _id: "Q1",
+      idCallcenter: "t1",
+      idTemplate: "T8",
+      info: {
+        preLogFunction: [{
+          quickOpenUrl: {
+            Url: "https://ktdc.vnresource.net/call?p=PHONE",
+            replaceData: [{ PHONE: "phoneNumber" }],
+          },
+        }],
+      },
+    },
     {
       _id: "61a480e2f53b9a001bc2d10f",
       idCallcenter: "t1",
@@ -105,8 +153,8 @@ async function seed2() {
     },
   ]);
   await tp.coll("vietguy").insertMany([
-    { _id: "V1", idCallcenter: "t1", account: "user", password: "P1", brand: "ANMUM" }, // cùng credential → sender
-    { _id: "V2", idCallcenter: "t1", account: "user", password: "OLD", brand: "X" }, // khác → account dự phòng
+    { _id: "V1", idCallcenter: "t1", account: "user", password: "P1", brand: "ANMUM" },
+    { _id: "V2", idCallcenter: "t1", account: "user", password: "OLD", brand: "X" },
   ]);
   await tp.coll("hubspot").insertOne({ _id: "H1", idCallcenter: "t1", hapikey: "dead" });
   await tp.coll("mio").insertOne({ _id: "M1", idCallcenter: "t1", client_id: "c", secure_secret: "s" });
@@ -118,57 +166,75 @@ async function seed2() {
   return { tp, db };
 }
 
-Deno.test("P3 connector + integrator (§10.12a): gộp trùng, account cùng org, sender, mio, loại, tham chiếu key", async () => {
+Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks trigger+actions, iframe, webScan", async () => {
   const { tp, db } = await seed2();
   const target = new MemoryStore();
   const m = mappers.get("third-party-service.integrator")!;
   const r = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
   eq(r.rejected, {});
   const cs = await target.coll("t1_config").find({ "_m.kind": "connector" });
-  eq(cs.map((c) => c._m.key).sort(), ["I1", "I4", "I5", "I6", "U1", "U2", "mio-M1"]);
+  const by = (k: string) => cs.find((c) => c._m.key === k)!.v1;
+  const vgKeys = cs.map((c) => c._m.key).filter((k: string) => k.startsWith("I5@"));
+  is(vgKeys.length, 2); // vietguys 2 host → 2 connector
   const fps = cs.map((c) => c.v1.fingerprint);
-  is(new Set(fps).size, fps.length); // không đụng unique fingerprint
-  const fd = cs.find((c) => c._m.key === "I1")!.v1;
-  eq(fd.hosts, ["a.example.com", "b.example.com"]);
-  eq(fd.mergedFrom, ["I1", "I2", "I3"]);
-  is(fd.accounts.length, 2); // K1 (default, "*") + K2 (cùng org, users rỗng)
-  eq(fd.accounts[1].users, []);
-  is(fd.label, "FD ‹che›");
-  is(fd.spec.from, "freshdesk@1.0.0");
-  is(fd.spec.inline.endpoints[0].url, "https://{domain}.freshdesk.com/api/v2/contacts");
-  ok(Secrets.isEncrypted(fd.accounts[0].credentials.apiKey));
-  eq(fd.config, { domain: "acme" });
-  is(fd.fingerprint.length, 64);
-  const vg = cs.find((c) => c._m.key === "I5")!.v1;
-  eq(vg.spec.inline.provides, ["sms"]);
-  eq(vg.accounts[0].senders, ["ANMUM", "GCALLS"]);
-  eq(vg.accounts.map((a: { id: string; users: string[] }) => [a.id, a.users]), [["default", ["*"]], [
-    "gen1-V2",
-    [],
+  is(new Set(fps).size, fps.length);
+  // freshdesk: 1 host, endpoint path + auth legacy, gộp I2, account I3
+  const fd = by("I1");
+  is(fd.host, "https://{domain}.freshdesk.com");
+  eq(fd.endpoints.map((e: { path: string; auth: string }) => [e.path, e.auth]), [[
+    "/api/v2/contacts",
+    "legacy",
   ]]);
-  ok(!("from" in vg.accounts[0].credentials)); // brandname không nằm trong credential
-  const pd = cs.find((c) => c._m.key === "I6")!.v1;
-  is(pd.spec.from, "pipedrive@1.0.0");
-  eq([pd.spec.inline.endpoints[0].status, pd.spec.inline.endpoints[0].replacement], [
-    "dead",
-    "GET /api/v2/persons/search",
+  eq(fd.authProfiles.map((p: { type: string }) => p.type), ["none", "legacy"]);
+  eq(fd.mergedFrom, ["I1", "I2", "I3"]);
+  is(fd.accounts.length, 2);
+  is(fd.label, "FD ‹che›");
+  ok(Secrets.isEncrypted(fd.accounts[0].credentials.legacy.apiKey));
+  // zoho: endpoint auth ở host khác → tokenRequest trong hồ sơ, connector chỉ host dữ liệu
+  const z = by("Z1");
+  is(z.host, "https://www.zohoapis.com");
+  is(z.endpoints.length, 1);
+  const lp = z.authProfiles.find((p: { id: string }) => p.id === "legacy");
+  is(lp.tokenRequest.url, "https://accounts.zoho.com/oauth/v2/token");
+  is(lp.suggest, "oauth2|tokenEndpoint");
+  // vietguys: chỉ connector có send_sms provides sms + sender
+  const sms = vgKeys.map(by).find((c: { spec: { provides: string[] } }) => c.spec.provides.includes("sms"));
+  eq(sms.accounts[0].senders, ["ANMUM", "GCALLS"]);
+  eq(sms.accounts.map((a: { id: string }) => a.id), ["default", "gen1-V2"]);
+  // pipedrive /persons/find đã gỡ
+  is(by("I6").endpoints[0].status, "dead");
+  // quickOpenUrl → connector chỉ link
+  const lk = cs.find((c) => String(c._m.key).startsWith("Q1@link-"))!.v1;
+  eq([lk.host, lk.links[0].name, lk.links[0].path], [
+    "https://ktdc.vnresource.net",
+    "quickOpen",
+    "/call?p=PHONE",
   ]);
-  const mio = cs.find((c) => c._m.key === "mio-M1")!.v1;
-  eq([mio.spec.from, mio.spec.inline.engine], [null, "m-integrate-service/mio"]);
+  // mio
+  const mio = by("mio-M1");
+  eq([mio.endpoints[0].auth, mio.authProfiles[1].type], ["sign", "signature"]);
+  ok(mio.pending.includes("MIO_DOMAIN"));
+  // integrator
   const integ = (await target.coll("t1_config").findOne({ "_m.kind": "integrator" }))!.v1;
   eq(integ.members, ["a1", "a2"]);
-  eq(integ.connectors, ["I1", "I4", "I5", "I6", "U1", "U2", "mio-M1"]);
-  is(integ.iframe.tabs.length, 3); // I1 và I2 cùng tab → gộp; U1, U2 mỗi cái 1 tab
-  eq(integ.iframe.tabs.map((t: { uses: string[] }) => t.uses[0]), ["I1", "U1", "U2"]);
-  // r1Tlh85p@: nhanh bị loại → không có connector, không có integrator
+  ok(!integ.connectors.includes("U1")); // custom callbox không phải connector
+  const tabU = integ.iframe.tabs.find((t: { legacySteps: { customCallbox?: string } }) =>
+    t.legacySteps.customCallbox
+  );
+  eq([tabU.legacySteps.customCallbox, tabU.uses], ["kynaforkids", []]);
+  const tabFd = integ.iframe.tabs.find((t: { uses: string[] }) => t.uses.includes("I1"));
+  ok(tabFd.legacySteps.dataFunction);
+  const start = integ.hooks.find((h: { trigger: { on: string } }) => h.trigger.on === "callStarted");
+  eq([start.trigger.delayMs, start.actions[0].type, start.actions[0].link], [2000, "newTab", "quickOpen"]);
+  const end = integ.hooks.find((h: { trigger: { on: string } }) => h.trigger.on === "callEnded");
+  eq([end.actions[0].type, end.actions[0].endpoint], ["callApi", "send_sms"]);
+  eq(integ.webScan[0].selectors, [".phone", "input[name=tel]"]);
+  eq(integ.webScan[0].hosts, ["a.example.com"]);
+  // r1Tlh85p@: nhanh bị loại → không có gì
   is(
     (await target.coll("r1Tlh85p@_config").find({ "_m.kind": { $in: ["connector", "integrator"] } })).length,
     0,
   );
-  const v = r.verify as Record<string, number>;
-  is(v["integrator: loại theo p3_exclude (host không còn)"], 1);
-  is(v["hubspot thế hệ 1: bỏ (hapikey ngừng 2022-11-30)"], 1);
-  is(v["nhanh: loại theo p3_exclude"], 1);
   const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
   is(again.checksum, r.checksum);
   is(again.noop, r.create);

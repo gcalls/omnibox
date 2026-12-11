@@ -203,37 +203,79 @@ export const SCHEMAS: Record<string, KindSchema> = {
       note: "từ third-party-service.template + endpoint (§10.12)",
     }],
   },
-  // §10.12a: connector = 1 ngữ cảnh xác thực, document riêng trong <t>_config, unique fingerprint theo tenant
+  // §10.12b (chốt 2026-12-11): connector = proxy phía server tới ĐÚNG 1 host; mỗi endpoint chọn 1 hồ sơ xác thực
   connector: {
     kind: "connector",
-    version: "0.1.0",
+    version: "0.2.0",
     jsonSchema: {
       type: "object",
       properties: {
         label: str,
+        host: str, // https://acme.freshdesk.com (có thể còn biến {domain} khi chưa điền)
         spec: {
           type: "object",
           properties: {
-            from: strOrNull, // "<template>@<version>" đã chép từ đó – chỉ là nhãn để sửa hàng loạt; null = custom
-            inline: {
-              type: "object",
-              properties: {
-                name: str,
-                engine: strOrNull, // vd. "m-integrate-service/mio" khi logic còn trong mã cũ
-                auth: authSchema,
-                endpoints: { type: "array", items: endpointSchema },
-                provides: { type: "array", items: { type: "string", enum: ["call", "sms", "ott"] } },
-                channels: loose,
-              },
-              required: ["name", "auth", "endpoints", "provides"],
-              additionalProperties: false,
-            },
+            from: strOrNull, // "<template>@<version>" – nhãn để sửa hàng loạt; null = custom
+            name: str,
+            engine: strOrNull, // vd. "m-integrate-service/mio" khi logic còn trong mã cũ
+            provides: { type: "array", items: { type: "string", enum: ["call", "sms", "ott"] } },
+            channels: loose,
           },
-          required: ["from", "inline"],
+          required: ["from", "name", "provides"],
           additionalProperties: false,
         },
-        config: loose, // tham số không bí mật dùng chung (domain, portalId…) = định danh org
-        hosts: strArr, // whitelist website: quét HTML tìm số → nút gọi/SMS
+        authProfiles: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: str,
+              type: {
+                type: "string",
+                enum: [
+                  "none",
+                  "basic",
+                  "apiKey",
+                  "bearer",
+                  "oauth2",
+                  "tokenEndpoint",
+                  "signature",
+                  "sip",
+                  "legacy",
+                ],
+              },
+              refresh: loose, // { mode: "lazy" | "cron", every?: "6h" }
+            },
+            required: ["id", "type"],
+            additionalProperties: true, // tham số theo kiểu (inject, tokenUrl, request, extract, alg…) – không secret
+          },
+        },
+        endpoints: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: str,
+              op: { type: "string", enum: ["read", "write", "auth"] },
+              method: strOrNull,
+              path: str, // tương đối với host
+              auth: str, // id trong authProfiles
+              status: { type: "string", enum: ["active", "eol", "dead"] },
+            },
+            required: ["name", "op", "path", "auth", "status"],
+            additionalProperties: true, // parameters, header, hardParams, response, deep_parameters, trigger…
+          },
+        },
+        links: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { name: str, path: str, vars: anyVal },
+            required: ["name", "path"],
+            additionalProperties: false,
+          },
+        },
+        config: loose, // tham số không bí mật dùng chung = định danh org
         accountPolicy: { type: "string", enum: ["assign", "roundRobin", "failover"] },
         accounts: {
           type: "array",
@@ -243,32 +285,46 @@ export const SCHEMAS: Record<string, KindSchema> = {
               id: str,
               label: strOrNull,
               config: loose,
-              credentials: loose, // { tên: "enc:v1:…" }
-              senders: strArr, // brandname / số gửi (kênh sms, ott)
-              users: strArr, // "*" = mọi member của integrator dùng connector này
+              credentials: loose, // { <id hồ sơ>: { tên: "enc:v1:…" } }
+              senders: strArr,
+              users: strArr, // "*" = mọi member
             },
             required: ["id", "config", "credentials", "senders", "users"],
             additionalProperties: false,
           },
         },
-        settings: loose, // kịch bản UI cũ (userInfo, cdrConfig, listOptions…)
+        settings: loose,
         overrides: loose,
-        fingerprint: str, // SHA256(host đã thay biến + tập định dạng endpoint + HMAC credential) – unique / tenant
-        pending: strOrNull, // vd. "gcallsce"
-        mergedFrom: strArr, // chỉ dữ liệu chuyển: id integrator / bản ghi cũ đã gộp vào connector này
+        fingerprint: str,
+        pending: strOrNull,
+        mergedFrom: strArr,
       },
-      required: ["label", "spec", "config", "hosts", "accountPolicy", "accounts", "fingerprint"],
+      required: [
+        "label",
+        "host",
+        "spec",
+        "authProfiles",
+        "endpoints",
+        "links",
+        "config",
+        "accountPolicy",
+        "accounts",
+        "fingerprint",
+      ],
       additionalProperties: false,
     },
-    changelog: [{
-      version: "0.1.0",
-      date: "2026-12-10",
-      note: "tách connector thành document riêng (§10.12a)",
-    }],
+    changelog: [
+      { version: "0.1.0", date: "2026-12-10", note: "tách connector thành document riêng (§10.12a)" },
+      {
+        version: "0.2.0",
+        date: "2026-12-11",
+        note: "1 host, authProfiles, endpoint.path + auth, links (§10.12b)",
+      },
+    ],
   },
   integrator: {
     kind: "integrator",
-    version: "0.2.0",
+    version: "0.3.0",
     jsonSchema: {
       type: "object",
       properties: {
@@ -276,8 +332,8 @@ export const SCHEMAS: Record<string, KindSchema> = {
         description: strOrNull,
         isActive: bool,
         isDefault: bool,
-        members: strArr, // 1 user ↔ 1 integrator (unique multikey integrator_member)
-        connectors: strArr, // key của kind connector cùng tenant
+        members: strArr,
+        connectors: strArr,
         iframe: {
           type: "object",
           properties: {
@@ -287,11 +343,10 @@ export const SCHEMAS: Record<string, KindSchema> = {
                 type: "object",
                 properties: {
                   label: strOrNull,
-                  uses: strArr, // connector mà script của tab được gọi
+                  uses: strArr,
                   script: strOrNull,
                   layout: anyVal,
-                  steps: anyVal,
-                  actions: anyVal,
+                  legacySteps: anyVal, // dataFunction / handleCreate / handleTicket cũ
                 },
                 required: ["uses"],
                 additionalProperties: false,
@@ -306,18 +361,60 @@ export const SCHEMAS: Record<string, KindSchema> = {
           items: {
             type: "object",
             properties: {
-              on: { type: "string", enum: ["callStarted", "callEnded", "smsSent", "resolveCaller"] },
-              connector: str,
-              steps: anyVal,
+              trigger: {
+                type: "object",
+                properties: {
+                  on: {
+                    type: "string",
+                    enum: ["callStarted", "callEnded", "incoming", "smsSent", "phonepad", "iframeLoaded"],
+                  },
+                  delayMs: num,
+                },
+                required: ["on"],
+                additionalProperties: false,
+              },
+              actions: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    type: { type: "string", enum: ["call", "sms", "iframe.open", "newTab", "callApi"] },
+                    connector: str,
+                    endpoint: str,
+                    link: str,
+                    legacySteps: anyVal,
+                  },
+                  required: ["type"],
+                  additionalProperties: false,
+                },
+              },
             },
-            required: ["on", "connector"],
+            required: ["trigger", "actions"],
+            additionalProperties: false,
+          },
+        },
+        webScan: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: str,
+              hosts: strArr,
+              paths: strArr,
+              selectors: strArr,
+              markClass: strOrNull,
+              autoDetect: bool,
+              actions: strArr,
+              userInfo: anyVal,
+            },
+            required: ["id", "hosts", "paths", "selectors", "actions"],
             additionalProperties: false,
           },
         },
         callerName: anyVal,
         bundle: anyVal,
       },
-      required: ["name", "isActive", "members", "connectors", "iframe", "hooks"],
+      required: ["name", "isActive", "members", "connectors", "iframe", "hooks", "webScan"],
       additionalProperties: false,
     },
     changelog: [
@@ -326,10 +423,11 @@ export const SCHEMAS: Record<string, KindSchema> = {
         date: "2026-12-10",
         note: "integrator mặc định mỗi tenant, connector nằm trong mảng",
       },
+      { version: "0.2.0", date: "2026-12-10", note: "connector tách thành kind riêng (§10.12a)" },
       {
-        version: "0.2.0",
-        date: "2026-12-10",
-        note: "connector tách thành kind riêng, integrator chỉ tham chiếu key (§10.12a)",
+        version: "0.3.0",
+        date: "2026-12-11",
+        note: "hooks = trigger + actions, iframe.legacySteps, webScan (§10.12b)",
       },
     ],
   },
