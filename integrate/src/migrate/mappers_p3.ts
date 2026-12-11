@@ -328,6 +328,11 @@ registerMapper({
       if (wl) same.hosts.add(wl);
       for (const v of senders) same.accounts[0].senders.add(v);
       await addTabsHooks(t, same.key, same.label, d);
+      inc(
+        `gộp trùng hệt · ${t} · ${same.label} (${same.oldName}) ← ${label} · ${id.slice(-4)} vào ${
+          same.key.slice(-4)
+        }`,
+      );
       return inc("connector: gộp bản trùng hệt"), [];
     }
     const acc: Acc = {
@@ -418,6 +423,13 @@ registerMapper({
       const t = String(d.idCallcenter);
       if (coll === "hubspot") {
         inc("hubspot thế hệ 1: bỏ (hapikey ngừng 2022-11-30)");
+        inc(
+          `hapikey bỏ · ${t} · doc ${String(d._id).slice(-4)} · connector hubspot của tenant: ${
+            conns.filter((c) => c.tenant === t && c.from === "hubspot@1.0.0").map((c) => c.label).join(
+              ", ",
+            ) || "không có"
+          }`,
+        );
         continue;
       }
       const fields = Object.fromEntries(
