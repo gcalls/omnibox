@@ -816,6 +816,26 @@ zohodesk, bitrix*, sapo*, infobip, gapit, 1office, salesforce, odoo}`.
 - `GET /nexmo/inbound-sms` → route công khai, xác thực theo chữ ký / khoá Nexmo, ghi giao dịch `sms`.
 - Nhóm `webservice /g/api/*` (pipedrive, zendesk, bitrix, gosu, mio, hubspot contact) thuộc gcallsce → hỏi lại phạm vi trước P5.
 
+### 10.15 Chiến lược cutover (kế hoạch người dùng 2026-12-11)
+
+```
+TRƯỚC                                        SAU
+b-command / b-filter / m-access              b-command / b-filter / m-access
+  ├─► customer-service (Mongo cũ)              ├─► customer-service (Mongo cũ – GIỮ)
+  ├─► user-service      (Mongo cũ)             └─► integrate.gcalls.co ─► Atlas `omnibox`
+  └─► third-party-service (Mongo cũ)               (thay mọi đọc/ghi user-service + third-party-service)
+Tiêu chí thành công: I/O của từng lời gọi giống hệt trước khi đổi.
+```
+
+Cần làm (đề xuất, chờ chốt):
+1. Kiểm kê từng chỗ 3 service đọc/ghi `user-service.*`, `third-party-service.*` (cần mã nguồn b-command, b-filter, m-access).
+2. integrate mở **API nội bộ dạng cũ** (service-to-service, khoá riêng): trả đúng shape document cũ (agent + idSip, integrator
+   + fields đã giải mã, sipAccount…) dựng từ mô hình mới; có endpoint lô (`ids[]`) cho các chỗ đang join với customer-service.
+3. **Shadow**: service vẫn dùng Mongo cũ nhưng gọi song song integrate, so sánh + ghi diff → đạt 0 diff mới bật cờ chuyển.
+4. Ghi (b-command): sau khi bật cờ chỉ ghi qua integrate; integrate phát lại sự kiện cũ (`agentUpdated`, `integratorChanged`…) cho bên tiêu thụ.
+5. Ngay trước khi bật: chặn ghi ngắn → đồng bộ phần phát sinh sau 2026-12-08 → bật cờ → giữ DB cũ chỉ-đọc để quay lại.
+⚠ Atlas chỉ có **26/67 tổng đài** (§5.1) – 41 tổng đài còn lại vẫn cần user-service: chuyển nốt hoặc bật cờ theo từng tổng đài.
+
 ### 10.6 Cần chốt trước P0 (cập nhật 2026-12-10)
 
 | # | Vấn đề | Chốt |
