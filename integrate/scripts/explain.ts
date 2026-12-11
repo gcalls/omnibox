@@ -23,6 +23,21 @@ const QUERIES = (sample: { key: string; idTeam?: string }): Q[] => [
     filter: { "_m.kind": "user", "_m.isArchived": false, "v1.email": "x@y.z" },
   },
   { name: "txCollection index", filter: { "_m.kind": "txCollection" } },
+  // P3
+  {
+    name: "connector theo fingerprint (chống trùng)",
+    filter: { "_m.kind": "connector", "_m.isArchived": false, "v1.fingerprint": "x" },
+  },
+  {
+    name: "integrator của user (members)",
+    filter: {
+      "_m.kind": "integrator",
+      "_m.isArchived": false,
+      "v1.members": sample.key,
+      "v1.members.0": { $exists: true },
+    },
+  },
+  { name: "integratorGet / connectorGet", filter: { "_m.kind": "integrator", "_m.key": "x" } },
 ];
 
 function stages(plan: Record<string, unknown>): string[] {
@@ -57,6 +72,15 @@ try {
     "| Truy vấn | Stage | docsExamined / nReturned | ms |",
     "|---|---|---|---|",
   ];
+  const idx = (await c.indexes()).map((i) => String(i.name));
+  out.unshift(
+    `index: ${
+      ["connector_fingerprint", "integrator_member"].map((n) => `${n} ${idx.includes(n) ? "✔" : "✘"}`).join(
+        " · ",
+      )
+    }`,
+    "",
+  );
   for (const q of QUERIES({ key: String(s?._m?.key ?? "x"), idTeam: s?.v1?.idTeam })) {
     let cur = c.find(q.filter);
     if (q.sort) cur = cur.sort(q.sort);
