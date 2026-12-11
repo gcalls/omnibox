@@ -181,6 +181,8 @@ async function seed2() {
     { _id: "S3", extension: "101", domain: "pbx.example", websocket: "ws.example:7444", password: "dup" },
     { _id: "S4", extension: "103", domain: "pbx.example", websocket: "ws.example:7444", deleted: true },
     { _id: "S5", extension: "", domain: "other.example", websocket: "ws.example:7444", password: "pw5" },
+    { _id: "S6", extension: "101", domain: "pbx.example", websocket: "ws2.example:7444", password: "pw6" }, // PBX khác
+    { _id: "S7", extension: "104", domain: "pbx.example", websocket: "sbc.example:7443", password: "pw7" }, // SBC cũ
   ]);
   await us.coll("agent_r1Tlh85p@").insertOne({ _id: "b1" });
   await ac.coll("user").insertMany([{ _id: "a1" }, { _id: "a2" }, { _id: "b1" }]);
@@ -209,9 +211,9 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
   ]]);
   eq(fd.authProfiles.map((p: { type: string }) => p.type), ["none", "legacy"]);
   eq(fd.mergedFrom, ["I1", "I2", "I3"]);
-  is(fd.accounts.length, 2);
+  is(fd.credentials.length, 2);
   is(fd.label, "FD ‹che›");
-  ok(Secrets.isEncrypted(fd.accounts[0].credentials.legacy.apiKey));
+  ok(Secrets.isEncrypted(fd.credentials[0].secrets.legacy.apiKey));
   // zoho: endpoint auth ở host khác → tokenRequest trong hồ sơ, connector chỉ host dữ liệu
   const z = by("Z1");
   is(z.host, "https://www.zohoapis.com");
@@ -221,8 +223,8 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
   is(lp.suggest, "oauth2|tokenEndpoint");
   // vietguys: chỉ connector có send_sms provides sms + sender
   const sms = vgKeys.map(by).find((c: { spec: { provides: string[] } }) => c.spec.provides.includes("sms"));
-  eq(sms.accounts[0].senders, ["ANMUM", "GCALLS"]);
-  eq(sms.accounts.map((a: { id: string }) => a.id), ["default", "gen1-V2"]);
+  eq(sms.credentials[0].senders, ["ANMUM", "GCALLS"]);
+  eq(sms.credentials.map((a: { id: string }) => a.id), ["default", "gen1-V2"]);
   // pipedrive /persons/find đã gỡ
   is(by("I6").endpoints[0].status, "dead");
   // quickOpenUrl → connector chỉ link
@@ -261,27 +263,36 @@ Deno.test("P3 §10.12b: connector 1 host + authProfiles, links/newTab, hooks tri
   );
   // SIP: 1 connector (ws + domain), 2 account (S3 trùng 101@domain bị bỏ, S4 đã xoá), users từ agent.idSip
   const sips = cs.filter((c) => c.v1.spec.name === "sip");
-  is(sips.length, 2); // 1 domain = 1 connector
-  const sip = sips.find((c) => c.v1.config.domain === "pbx.example")!.v1;
-  eq(sips.find((c) => c.v1.config.domain === "other.example")!.v1.accounts[0].config.extension, ""); // rỗng vẫn hợp lệ
-  eq(sip.accounts.map((a: { shareable: boolean }) => a.shareable), [false, false]);
+  is(sips.length, 3); // 1 (PBX, domain) = 1 connector; SBC bị bỏ
+  const sip =
+    sips.find((c) => c.v1.host === "wss://ws.example:7444" && c.v1.config.domain === "pbx.example")!.v1;
+  eq(
+    sips.find((c) => c.v1.host === "wss://ws2.example:7444")!.v1.credentials.map((a: { id: string }) => a.id),
+    ["S6"],
+  );
+  is(r.verify!["sip: websocket SBC (cũ, không dùng) → bỏ"], 1);
+  eq(sips.find((c) => c.v1.config.domain === "other.example")!.v1.credentials[0].config.extension, ""); // rỗng vẫn hợp lệ
+  eq(sip.credentials.map((a: { shareable: boolean }) => a.shareable), [false, false]);
   eq([sip.host, sip.config, sip.authProfiles[0].type], [
     "wss://ws.example:7444",
     { domain: "pbx.example" },
     "sip",
   ]);
-  eq(sip.accounts.map((a: { id: string; users: string[] }) => [a.id, a.users]), [["S1", ["a1"]], ["S2", []]]);
-  ok(String(sip.accounts[0].credentials.sip.password).startsWith("enc:v1:"));
+  eq(sip.credentials.map((a: { id: string; users: string[] }) => [a.id, a.users]), [["S1", ["a1"]], [
+    "S2",
+    [],
+  ]]);
+  ok(String(sip.credentials[0].secrets.sip.password).startsWith("enc:v1:"));
   ok(!JSON.stringify(sip).includes("pw1"));
   ok(integ.connectors.includes(cs.find((c) => c.v1.spec.name === "sip")!._m.key));
   // shareable = false mà gán 2 user → bị chặn
   const { checkKind } = await import("../schema/registry.ts");
   const bad = structuredClone(sip);
-  bad.accounts[0].users = ["a1", "a2"];
+  bad.credentials[0].users = ["a1", "a2"];
   ok(checkKind("connector", bad).some((e) => e.includes("shareable")));
-  delete bad.accounts[1].config.extension;
+  delete bad.credentials[1].config.extension;
   ok(checkKind("connector", bad).some((e) => e.includes("extension")));
-  is(r.verify!["sip: ⚠ trùng máy nhánh@domain trong tenant → bỏ bản sau"], 1);
+  is(r.verify!["sip: ⚠ trùng máy nhánh@domain trên cùng PBX → bỏ bản sau"], 1);
   is(r.verify!["sip: ⚠ agent.idSip trỏ tới account không còn"], 1);
   const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
   is(again.checksum, r.checksum);

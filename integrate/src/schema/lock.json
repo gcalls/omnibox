@@ -18,5 +18,6 @@
   "connector@0.2.0": "70da90db6c980253",
   "integrator@0.3.0": "5356f7d0b4622ef4",
   "agentLog@0.2.0": "76e78b7fe94f93a2",
-  "connector@0.3.0": "fd597a5e41404c89"
+  "connector@0.3.0": "fd597a5e41404c89",
+  "connector@0.4.0": "1566af7dd0192a1c"
 }

@@ -722,31 +722,42 @@ registerMapper({
 
     // ---- SIP (chốt 2026-12-11): 1 SIP domain = 1 connector (1 tenant có thể dùng nhiều domain);
     // host = websocket (domain có >1 websocket → lấy websocket nhiều account nhất, báo ⚠); account = máy nhánh
+    // chốt 2026-12-11 (2): cùng 1 domain có thể tồn tại trên 2 PBX khác nhau (gc03-pbx / gc04-pbx) và đăng ký song song
+    // → bản chất khác nhau: 1 connector = 1 (PBX websocket, SIP domain). SBC là hạ tầng cũ, không dùng nữa → bỏ.
     const sipKeys = new Set<string>();
     const sipGroups = new Map<string, { t: string; ws: string; domain: string; docs: Doc[] }>();
     for (const { t, d } of sipDocs) {
+      const ws = String(d.websocket ?? "").trim().toLowerCase().replace(/^wss?:\/\//, "").replace(
+        /\/.*$/,
+        "",
+      );
       const domain = String(d.domain ?? "").trim().toLowerCase();
-      const g = `${t}|${domain}`;
-      if (!sipGroups.has(g)) sipGroups.set(g, { t, ws: "", domain, docs: [] });
+      if (/(^|[.-])sbc\d*([.-]|$)/.test(ws)) {
+        inc("sip: websocket SBC (cũ, không dùng) → bỏ");
+        continue;
+      }
+      if (!ws) inc("sip: ⚠ account thiếu websocket");
+      if (!domain) inc("sip: ⚠ account thiếu domain");
+      const g = `${t}|${ws}|${domain}`;
+      if (!sipGroups.has(g)) sipGroups.set(g, { t, ws, domain, docs: [] });
       sipGroups.get(g)!.docs.push(d);
     }
+    const domainsMultiPbx = new Map<string, Set<string>>();
     for (const g of sipGroups.values()) {
-      const n = new Map<string, number>();
-      for (const d of g.docs) {
-        const ws = String(d.websocket ?? "").trim().toLowerCase().replace(/^wss?:\/\//, "");
-        n.set(ws, (n.get(ws) ?? 0) + 1);
-      }
-      g.ws = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-      if (n.size > 1) inc("sip: ⚠ 1 domain dùng >1 websocket (lấy websocket phổ biến nhất)");
-      if (!g.domain) inc("sip: ⚠ account thiếu domain", g.docs.length);
+      const k = `${g.t}|${g.domain}`;
+      domainsMultiPbx.set(k, (domainsMultiPbx.get(k) ?? new Set()).add(g.ws));
     }
+    inc(
+      "sip: domain trên >1 PBX (tách connector)",
+      [...domainsMultiPbx.values()].filter((x) => x.size > 1).length,
+    );
     const assigned = new Set<string>();
     for (
       const g of [...sipGroups.values()].sort((a, b) =>
         `${a.t}${a.ws}${a.domain}`.localeCompare(`${b.t}${b.ws}${b.domain}`)
       )
     ) {
-      const key = `sip@${(await sha(g.domain)).slice(0, 6)}`;
+      const key = `sip@${(await sha(`${g.ws}|${g.domain}`)).slice(0, 6)}`;
       const accounts: Acc[] = [];
       for (
         const d of g.docs.sort((a, b) =>
@@ -754,9 +765,9 @@ registerMapper({
         )
       ) {
         const ext = String(d.extension ?? "").trim();
-        const idk = `sip:${ext}@${g.domain}`;
+        const idk = `sip:${ext}@${g.domain}@${g.ws}`;
         if (sipKeys.has(`${g.t}|${idk}`)) {
-          inc("sip: ⚠ trùng máy nhánh@domain trong tenant → bỏ bản sau");
+          inc("sip: ⚠ trùng máy nhánh@domain trên cùng PBX → bỏ bản sau");
           continue;
         }
         sipKeys.add(`${g.t}|${idk}`);
@@ -789,7 +800,7 @@ registerMapper({
           // trường nhập của mỗi account: máy nhánh bắt buộc có (cho phép rỗng), mật khẩu bí mật giao xuống trình duyệt
           fields: [
             { name: "extension", in: "config", required: true, allowEmpty: true, secret: false },
-            { name: "password", in: "credentials", required: false, secret: true, exposure: "client" },
+            { name: "password", in: "secrets", required: false, secret: true, exposure: "client" },
           ],
         }],
         endpoints: [],
@@ -918,12 +929,13 @@ registerMapper({
           endpoints: c.endpoints,
           links: c.links,
           config: c.config,
-          accountPolicy: "assign",
-          accounts: c.accounts.map((a) => ({
+          credentialPolicy: "assign",
+          // chốt 2026-12-11: "account" dành cho danh tính (personal/business) → thực thể xác thực = credentials
+          credentials: c.accounts.map((a) => ({
             id: a.id,
             label: a.label,
             config: a.config,
-            credentials: a.credentials,
+            secrets: a.credentials,
             senders: [...a.senders].sort(),
             users: a.users,
             // gán >1 user chỉ khi bật; dữ liệu cũ đang dùng chung thì giữ bật để không đổi hành vi

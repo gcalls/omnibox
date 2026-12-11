@@ -208,7 +208,7 @@ export const SCHEMAS: Record<string, KindSchema> = {
   // §10.12b (chốt 2026-12-11): connector = proxy phía server tới ĐÚNG 1 host; mỗi endpoint chọn 1 hồ sơ xác thực
   connector: {
     kind: "connector",
-    version: "0.3.0",
+    version: "0.4.0",
     jsonSchema: {
       type: "object",
       properties: {
@@ -278,8 +278,8 @@ export const SCHEMAS: Record<string, KindSchema> = {
           },
         },
         config: loose, // tham số không bí mật dùng chung = định danh org
-        accountPolicy: { type: "string", enum: ["assign", "roundRobin", "failover"] },
-        accounts: {
+        credentialPolicy: { type: "string", enum: ["assign", "roundRobin", "failover"] },
+        credentials: {
           type: "array",
           items: {
             type: "object",
@@ -287,12 +287,12 @@ export const SCHEMAS: Record<string, KindSchema> = {
               id: str,
               label: strOrNull,
               config: loose,
-              credentials: loose, // { <id hồ sơ>: { tên: "enc:v1:…" } }
+              secrets: loose, // { <id hồ sơ>: { tên: "enc:v1:…" } }
               senders: strArr,
               users: strArr, // "*" = mọi member
               shareable: bool, // cho phép gán >1 user – mặc định false khi khởi tạo, bật mới có hiệu lực
             },
-            required: ["id", "config", "credentials", "senders", "users", "shareable"],
+            required: ["id", "config", "secrets", "senders", "users", "shareable"],
             additionalProperties: false,
           },
         },
@@ -310,8 +310,8 @@ export const SCHEMAS: Record<string, KindSchema> = {
         "endpoints",
         "links",
         "config",
-        "accountPolicy",
-        "accounts",
+        "credentialPolicy",
+        "credentials",
         "fingerprint",
       ],
       additionalProperties: false,
@@ -329,10 +329,16 @@ export const SCHEMAS: Record<string, KindSchema> = {
         note:
           "account.shareable; SIP: 1 domain = 1 connector, account.config.extension bắt buộc (cho phép rỗng)",
       },
+      {
+        version: "0.4.0",
+        date: "2026-12-11",
+        note:
+          "đổi accounts → credentials (+ secrets, credentialPolicy); SIP: 1 connector = 1 (PBX websocket, domain)",
+      },
     ],
     rules: (v, path) => {
       const errs: string[] = [];
-      const accs = (v.accounts ?? []) as {
+      const accs = (v.credentials ?? []) as {
         id: string;
         users?: string[];
         shareable?: boolean;
@@ -341,11 +347,11 @@ export const SCHEMAS: Record<string, KindSchema> = {
       const isSip = ((v.authProfiles ?? []) as { type?: string }[]).some((p) => p.type === "sip");
       accs.forEach((a, i) => {
         if (!a.shareable && (a.users ?? []).length > 1) {
-          errs.push(`${path}.accounts[${i}]: gán ${a.users!.length} user nhưng shareable = false`);
+          errs.push(`${path}.credentials[${i}]: gán ${a.users!.length} user nhưng shareable = false`);
         }
         if (isSip && typeof a.config?.extension !== "string") {
           errs.push(
-            `${path}.accounts[${i}].config.extension: SIP bắt buộc có máy nhánh (chuỗi, cho phép rỗng)`,
+            `${path}.credentials[${i}].config.extension: SIP bắt buộc có máy nhánh (chuỗi, cho phép rỗng)`,
           );
         }
       });
