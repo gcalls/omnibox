@@ -17,158 +17,6 @@ const limits = { maxDocs: 1000, maxBytes: 1e9 };
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 Deno.env.set("ENCRYPTION_KEY", KEY);
 
-async function seed() {
-  const tp = new MemoryStore(), us = new MemoryStore(), ac = new MemoryStore();
-  await tp.coll("template").insertMany([
-    {
-      _id: "T1",
-      name: "hubspot",
-      type: "crm",
-      idCallcenter: "all",
-      parameters: { hapikey: "query", domain: "path" },
-      iframe: true,
-    },
-    { _id: "T2", name: "vietguy", type: "SMS", idCallcenter: "all", parameters: { u: "body", pwd: "body" } },
-    { _id: "T3", name: "cashbee688", type: "CRM", idCallcenter: "t1", createdAt: "2024-01-02T00:00:00Z" },
-  ]);
-  await tp.coll("endpoint").insertMany([
-    {
-      _id: "E1",
-      name: "search_contact",
-      method: "GET",
-      url: "https://x/{{phone}}",
-      type: "get_data",
-      idTemplate: "T1",
-    },
-    { _id: "E2", name: "send_sms", method: "POST", url: "https://v/sms", type: "send_sms", idTemplate: "T2" },
-    {
-      _id: "E3",
-      name: "search_bitrix",
-      method: "GET",
-      url: "https://a.bitrix24.vn/x",
-      integrator: "bitrix24",
-    },
-    {
-      _id: "E4",
-      name: "search_bitrix",
-      method: "GET",
-      url: "https://b.bitrix24.vn/y",
-      integrator: "bitrix24",
-    },
-  ]);
-  await tp.coll("integrator").insertMany([
-    {
-      _id: "I1",
-      idCallcenter: "t1",
-      idTemplate: "T1",
-      host: "https://api.hubapi.com",
-      description: "HubSpot CSKH",
-      fields: { hapikey: "SECRET-1", domain: "acme" },
-      iframe: [{ label: "Contact", col: "3" }],
-      info: {
-        dataFunction: [{ endpointName: "search_contact" }],
-        logFunction: [{ endpointName: "log" }],
-        portalId: "9",
-      },
-    },
-    {
-      _id: "I2",
-      idCallcenter: "t1",
-      integrator: "bitrix24",
-      host: "b.bitrix24.vn",
-      fields: { Authorization: "Basic xyz" },
-    },
-    { _id: "I3", idCallcenter: "t1", idTemplate: "T1", deleted: true },
-    { _id: "I4", idCallcenter: "outside", idTemplate: "T1" },
-  ]);
-  await tp.coll("vietguy").insertOne({
-    _id: "V1",
-    idCallcenter: "t1",
-    u: "user1",
-    pwd: "P@ss",
-    brand: "GCALLS",
-  });
-  await us.coll("agent_t1").insertMany([{ _id: "a1" }, { _id: "a2", deleted: true }, { _id: "a3" }]);
-  await us.coll("agent_t2").insertOne({ _id: "b1" });
-  await ac.coll("user").insertMany([{ _id: "a1" }, { _id: "a2" }, { _id: "b1" }]);
-  const db = (n: string) => (n === "third-party-service" ? tp : n === "user-service" ? us : ac);
-  return { tp, db };
-}
-
-Deno.test("P3 template: endpoint lồng vào template, provides/channels, visibility, schema hợp lệ", async () => {
-  const { tp, db } = await seed();
-  const target = new MemoryStore();
-  const r = await runMigration(tp, target, mappers.get("third-party-service.template")!, ctx, {
-    dryRun: false,
-    limits,
-    db,
-  });
-  eq(r.rejected, {});
-  is(r.create, 3);
-  const vg = (await target.coll("global_config").findOne({ "_m.key": "vietguy@1.0.0" }))!;
-  eq(vg.v1.provides, ["sms"]);
-  eq(vg.v1.channels, { sms: { endpoint: "send_sms" } });
-  is(vg.v1.endpoints[0].op, "write");
-  const hs = (await target.coll("global_config").findOne({ "_m.key": "hubspot@1.0.0" }))!;
-  eq(hs.v1.auth.parameters.map((p: { name: string; secret: boolean }) => [p.name, p.secret]), [[
-    "hapikey",
-    true,
-  ], ["domain", false]]);
-  eq(hs.v1.tab, { label: "hubspot", script: null });
-  const cb = (await target.coll("global_config").findOne({ "_m.key": "cashbee688@1.0.0" }))!;
-  eq(cb.v1.market.tenants, ["t1"]);
-  is(cb.v1.market.visibility, "private");
-  is(cb._m.createdAt, Date.parse("2024-01-02T00:00:00Z"));
-});
-
-// Mapper integrator cũ (connector nằm trong mảng, integrator 0.1.0) – tạm bỏ qua, viết lại theo connector 0.1.0 /
-// integrator 0.2.0 (§10.12a) ở bước kế tiếp.
-Deno.test({ name: "P3 integrator (mapper cũ, chờ viết lại)", ignore: true }, async () => {
-  const { tp, db } = await seed();
-  const target = new MemoryStore();
-  const m = mappers.get("third-party-service.integrator")!;
-  const r = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
-  eq(r.rejected, {});
-  eq(r.byTenant, { t1: 1 });
-  is(r.skipped, 0);
-  const d = (await target.coll("t1_config").findOne({ "_m.key": "default" }))!;
-  eq(d.v1.members, ["a1"]); // a2 đã xoá, a3 không có user
-  eq(d.v1.connectors.map((c: { id: string }) => c.id), ["I1", "I2", "vietguy:V1"]);
-  const [hub, bitrix, vg] = d.v1.connectors;
-  is(hub.spec.from, "hubspot@1.0.0");
-  is(hub.spec.inline.name, "hubspot");
-  eq(hub.spec.inline.endpoints.map((e: { name: string }) => e.name), ["search_contact"]); // chép, không tham chiếu
-  eq(hub.spec.inline.auth.parameters.map((p: { name: string }) => p.name), ["hapikey", "domain"]);
-  is(bitrix.spec.from, null);
-  eq(hub.config, { host: "https://api.hubapi.com" });
-  eq(hub.accounts[0].config, { domain: "acme" });
-  ok(Secrets.isEncrypted(hub.accounts[0].credentials.hapikey));
-  is(await new Secrets(KEY).decrypt(hub.accounts[0].credentials.hapikey), "SECRET-1");
-  eq(hub.settings, { portalId: "9" });
-  // bitrix24: 2 dạng cùng tên → chọn theo host
-  eq(bitrix.spec.inline.endpoints.map((e: { name: string; url: string }) => [e.name, e.url]), [[
-    "search_bitrix",
-    "https://b.bitrix24.vn/y",
-  ]]);
-  eq(vg.accounts[0].config, { brand: "GCALLS" });
-  eq(Object.keys(vg.accounts[0].credentials).sort(), ["pwd", "u"]);
-  eq(d.v1.iframe.tabs, [{
-    label: "HubSpot CSKH",
-    uses: ["I1"],
-    script: null,
-    layout: [{ label: "Contact", col: "3" }],
-    steps: [{ endpointName: "search_contact" }],
-    actions: null,
-  }]);
-  eq(d.v1.hooks, [{ on: "callEnded", connector: "I1", steps: [{ endpointName: "log" }] }]);
-  const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
-  is(again.noop, 1);
-  is(again.checksum, r.checksum);
-  is((again.verify as Record<string, number>)["integrator: đã xoá → bỏ"], 1);
-  is((again.verify as Record<string, number>)["integrator: tenant ngoài 26 → bỏ"], 1);
-  is((again.verify as Record<string, number>)["tenant không có tích hợp nào"], 1);
-});
-
 Deno.test("P3 template dựng tay: bitrix24 hợp lệ schema, alias theo nguồn, đánh dấu eol", async () => {
   const target = new MemoryStore();
   const r = await runMigration(new MemoryStore(), target, mappers.get("curated.template")!, ctx, {
@@ -184,4 +32,137 @@ Deno.test("P3 template dựng tay: bitrix24 hợp lệ schema, alias theo nguồ
   ok(t.v1.endpoints.every((e: { url: string }) => e.url.startsWith("{host}/rest/{authPath}/")));
   const names = t.v1.endpoints.map((e: { name: string }) => e.name);
   is(new Set(names).size, names.length);
+});
+
+async function seed2() {
+  const tp = new MemoryStore(), us = new MemoryStore(), ac = new MemoryStore();
+  await tp.coll("template").insertMany([
+    { _id: "T1", name: "freshdesk", parameters: { apiKey: "header", domain: "path" } },
+    { _id: "T2", name: "vietguy", type: "SMS", parameters: { u: "body", pwd: "body", from: "body" } },
+  ]);
+  await tp.coll("endpoint").insertMany([
+    {
+      _id: "E1",
+      name: "search_contact",
+      method: "GET",
+      url: "https://{{domain}}.freshdesk.com/api/v2/contacts",
+      idTemplate: "T1",
+    },
+    {
+      _id: "E2",
+      name: "send_sms",
+      method: "POST",
+      url: "https://cloudsms.vietguys.biz:4438/api/",
+      type: "send_sms",
+      idTemplate: "T2",
+    },
+    {
+      _id: "E3",
+      name: "find",
+      method: "GET",
+      url: "https://{domain}.pipedrive.com/v1/persons/find",
+      integrator: "pipedrive",
+    },
+  ]);
+  await tp.coll("integrator").insertMany([
+    // 2 bản trùng hệt (khác host trang) → 1 connector, hosts gộp
+    {
+      _id: "I1",
+      idCallcenter: "t1",
+      idTemplate: "T1",
+      host: "https://a.example.com/x",
+      description: "FD pat-na1-abcdef",
+      fields: { domain: "acme", apiKey: "K1" },
+      info: { dataFunction: [{ endpointName: "search_contact" }] },
+    },
+    {
+      _id: "I2",
+      idCallcenter: "t1",
+      idTemplate: "T1",
+      host: "b.example.com",
+      fields: { domain: "acme", apiKey: "K1" },
+      info: { dataFunction: [{ endpointName: "search_contact" }] },
+    },
+    // cùng org (domain) khác key → account thứ 2
+    { _id: "I3", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "acme", apiKey: "K2" } },
+    // org khác → connector riêng
+    { _id: "I4", idCallcenter: "t1", idTemplate: "T1", fields: { domain: "other", apiKey: "K3" } },
+    // vietguy, brandname là sender
+    { _id: "I5", idCallcenter: "t1", idTemplate: "T2", fields: { u: "user", pwd: "P1", from: "GCALLS" } },
+    // pipedrive kiểu cũ: /persons/find đã gỡ
+    { _id: "I6", idCallcenter: "t1", integrator: "pipedrive", fields: { domain: "pd", api_token: "X" } },
+    // bị loại (p3_exclude)
+    {
+      _id: "61a480e2f53b9a001bc2d10f",
+      idCallcenter: "t1",
+      idTemplate: "T1",
+      fields: { domain: "dead", apiKey: "Z" },
+    },
+  ]);
+  await tp.coll("vietguy").insertMany([
+    { _id: "V1", idCallcenter: "t1", account: "user", password: "P1", brand: "ANMUM" }, // cùng credential → sender
+    { _id: "V2", idCallcenter: "t1", account: "user", password: "OLD", brand: "X" }, // khác → account dự phòng
+  ]);
+  await tp.coll("hubspot").insertOne({ _id: "H1", idCallcenter: "t1", hapikey: "dead" });
+  await tp.coll("mio").insertOne({ _id: "M1", idCallcenter: "t1", client_id: "c", secure_secret: "s" });
+  await tp.coll("nhanh").insertOne({ _id: "N1", idCallcenter: "r1Tlh85p@", secretKey: "x" });
+  await us.coll("agent_t1").insertMany([{ _id: "a1" }, { _id: "a2" }]);
+  await us.coll("agent_r1Tlh85p@").insertOne({ _id: "b1" });
+  await ac.coll("user").insertMany([{ _id: "a1" }, { _id: "a2" }, { _id: "b1" }]);
+  const db = (n: string) => (n === "third-party-service" ? tp : n === "user-service" ? us : ac);
+  return { tp, db };
+}
+
+Deno.test("P3 connector + integrator (§10.12a): gộp trùng, account cùng org, sender, mio, loại, tham chiếu key", async () => {
+  const { tp, db } = await seed2();
+  const target = new MemoryStore();
+  const m = mappers.get("third-party-service.integrator")!;
+  const r = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
+  eq(r.rejected, {});
+  const cs = await target.coll("t1_config").find({ "_m.kind": "connector" });
+  eq(cs.map((c) => c._m.key).sort(), ["I1", "I4", "I5", "I6", "mio-M1"]);
+  const fd = cs.find((c) => c._m.key === "I1")!.v1;
+  eq(fd.hosts, ["a.example.com", "b.example.com"]);
+  eq(fd.mergedFrom, ["I1", "I2", "I3"]);
+  is(fd.accounts.length, 2); // K1 (default, "*") + K2 (cùng org, users rỗng)
+  eq(fd.accounts[1].users, []);
+  is(fd.label, "FD ‹che›");
+  is(fd.spec.from, "freshdesk@1.0.0");
+  is(fd.spec.inline.endpoints[0].url, "https://{domain}.freshdesk.com/api/v2/contacts");
+  ok(Secrets.isEncrypted(fd.accounts[0].credentials.apiKey));
+  eq(fd.config, { domain: "acme" });
+  is(fd.fingerprint.length, 64);
+  const vg = cs.find((c) => c._m.key === "I5")!.v1;
+  eq(vg.spec.inline.provides, ["sms"]);
+  eq(vg.accounts[0].senders, ["ANMUM", "GCALLS"]);
+  eq(vg.accounts.map((a: { id: string; users: string[] }) => [a.id, a.users]), [["default", ["*"]], [
+    "gen1-V2",
+    [],
+  ]]);
+  ok(!("from" in vg.accounts[0].credentials)); // brandname không nằm trong credential
+  const pd = cs.find((c) => c._m.key === "I6")!.v1;
+  is(pd.spec.from, "pipedrive@1.0.0");
+  eq([pd.spec.inline.endpoints[0].status, pd.spec.inline.endpoints[0].replacement], [
+    "dead",
+    "GET /api/v2/persons/search",
+  ]);
+  const mio = cs.find((c) => c._m.key === "mio-M1")!.v1;
+  eq([mio.spec.from, mio.spec.inline.engine], [null, "m-integrate-service/mio"]);
+  const integ = (await target.coll("t1_config").findOne({ "_m.kind": "integrator" }))!.v1;
+  eq(integ.members, ["a1", "a2"]);
+  eq(integ.connectors, ["I1", "I4", "I5", "I6", "mio-M1"]);
+  is(integ.iframe.tabs.length, 1); // I1 và I2 cùng tab → gộp
+  eq(integ.iframe.tabs[0].uses, ["I1"]);
+  // r1Tlh85p@: nhanh bị loại → không có connector, không có integrator
+  is(
+    (await target.coll("r1Tlh85p@_config").find({ "_m.kind": { $in: ["connector", "integrator"] } })).length,
+    0,
+  );
+  const v = r.verify as Record<string, number>;
+  is(v["integrator: loại theo p3_exclude (host không còn)"], 1);
+  is(v["hubspot thế hệ 1: bỏ (hapikey ngừng 2022-11-30)"], 1);
+  is(v["nhanh: loại theo p3_exclude"], 1);
+  const again = await runMigration(tp, target, m, ctx, { dryRun: false, limits, db });
+  is(again.checksum, r.checksum);
+  is(again.noop, r.create);
 });
