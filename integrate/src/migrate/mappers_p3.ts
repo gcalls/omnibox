@@ -342,6 +342,7 @@ registerMapper({
       org.accounts.push({ ...acc, id: id, label, users: [] });
       org.mergedFrom.push(id);
       if (wl) org.hosts.add(wl);
+      inc(`account cùng org · ${t} · ${org.label} ← ${label}`);
       await addTabsHooks(t, org.key, org.label, d);
       return inc("connector: thêm account cùng org"), [];
     }
@@ -399,6 +400,13 @@ registerMapper({
         ? "connector custom"
         : "connector chỉ UI",
     );
+    if (!mine.length) {
+      inc(
+        `chỉ UI · ${t} · ${label} · template cũ: ${oldName} · info: ${
+          Object.keys(d.info && typeof d.info === "object" ? d.info as object : {}).join(",") || "–"
+        } · iframe: ${Array.isArray(d.iframe) ? d.iframe.length : d.iframe ? 1 : 0}`,
+      );
+    }
     await addTabsHooks(t, id, label, d);
     return [];
   },
